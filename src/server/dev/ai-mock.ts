@@ -1429,6 +1429,21 @@ function dispatchIcalStays(messages: InMessage[], system: string): string | null
     .filter((t) => !t.startsWith("[HERRAMIENTA]"));
   const lastClient = clientTexts[clientTexts.length - 1] ?? "";
 
+  // Incidente de Bosque Douglas (28-nov-2026): el mensaje de la seña con el
+  // alias y la frase del KB «ahí dejamos la reserva confirmada».
+  // `[E2E_STAYS_ALIAS_PROMESA]` le suma una promesa de verdad.
+  if (last?.role === "user" && lastClient.includes("[E2E_STAYS_ALIAS")) {
+    const alias =
+      "Perfecto 🙌\n\nPara confirmar y asegurar la reserva, solicitamos una seña de $50.000.\n\n" +
+      "Podés realizar la transferencia a:\n🔹 Alias: fuente.poeta.agua\n\n" +
+      "Hasta que no recibamos la seña no podemos bloquear las fechas. Una vez realizada, " +
+      "envianos el comprobante y ahí dejamos la reserva confirmada.";
+    const text = lastClient.includes("[E2E_STAYS_ALIAS_PROMESA]")
+      ? `${alias} Listo, te la reservo para el finde.`
+      : alias;
+    return JSON.stringify({ action: "reply", text });
+  }
+
   if (last?.role === "user" && lastText.startsWith("[HERRAMIENTA] DISPONIBILIDAD")) {
     const free = lastText
       .split("\n")

@@ -23,7 +23,7 @@ import {
   resolveStage,
   type AgentActionType,
 } from "@/server/ai/actions";
-import { stripBookingPromise } from "@/lib/promise-guard";
+import { stripBookingPromise, stripStaysBookingPromise } from "@/lib/promise-guard";
 import { detectAppointmentClaim, TEAM_CONFIRMS_APPOINTMENT } from "@/lib/appointment-guard";
 import { businessFixedAmounts, safePriceReply, stripPrices } from "@/lib/price-guard";
 import { stripUnknownContactData } from "@/lib/privacy-guard";
@@ -881,10 +881,15 @@ export async function runAgentTurn(conversationId: string): Promise<void> {
     // bien una escritura en la conversación, afirmarlo es la verdad.
     const canWrite = mcp?.dynamic?.canWrite ?? false;
     const wrote = wroteThisTurn || (mcp?.dynamic?.wroteInConversation ?? false);
+    // Sin conector y con calendarios (051) el complejo reserva por chat: se
+    // recorta solo la oración que promete y el resto (alias de la seña,
+    // resumen) sale igual.
     const guarded =
       canWrite && wrote
         ? { text, replaced: false, match: null }
-        : stripBookingPromise(text, { link: lastStayLink, claimsOnly: canWrite });
+        : !mcp
+          ? stripStaysBookingPromise(text, { link: lastStayLink })
+          : stripBookingPromise(text, { link: lastStayLink, claimsOnly: canWrite });
     if (guarded.replaced) {
       console.warn(
         `[agente] promesa de reserva suprimida en ${conversation.id}: ${guarded.match ?? "?"}`

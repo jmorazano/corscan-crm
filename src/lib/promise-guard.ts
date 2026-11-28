@@ -123,6 +123,14 @@ interface Regla {
   id: string;
   familia: Familia;
   patron: RegExp;
+  /**
+   * La regla habla de CONFIRMAR o de RECIBIR la seña: «una vez que llega el
+   * comprobante, te confirmamos la reserva» describe lo que hará el equipo,
+   * no una reserva hecha. Estas reglas (y toda la familia `estado`) admiten
+   * la condición escrita ANTES y la confirmación a futuro. Retener («te la
+   * reservo») no: ninguna condición la vuelve inocente.
+   */
+  aFuturo?: boolean;
 }
 
 const REGLAS: Regla[] = [
@@ -220,6 +228,7 @@ const REGLAS: Regla[] = [
     id: "te-clitico-confirmo",
     familia: "compromiso",
     patron: new RegExp(`\\bte\\s+(?:la|lo)\\s+confirm${FIN_1P}\\b`, "g"),
+    aFuturo: true,
   },
   // «te confirmo la reserva» — sin clítico exige el objeto explícito, para no
   // pisar «te confirmo que hay lugar», que es correcto y necesario.
@@ -230,6 +239,7 @@ const REGLAS: Regla[] = [
       `\\bte\\s+confirm${FIN_1P}\\s+(?:ya\\s+)?(?:la|el|tu|su)\\s+${OBJETO}\\b`,
       "g"
     ),
+    aFuturo: true,
   },
   // «te tomo la seña» / «te acepto la seña»: señar es tomar la reserva.
   {
@@ -239,6 +249,7 @@ const REGLAS: Regla[] = [
       "\\b(?:te\\s+)?(?:tom|acept|recib|cobr|pas)\\w*\\s+(?:la|una|tu|el)\\s+sen(?:a|as)\\b",
       "g"
     ),
+    aFuturo: true,
   },
   // «seña por transferencia», «señá por depósito»
   {
@@ -368,21 +379,104 @@ function esSoloAnotacion(plano: string, fin: number): boolean {
 }
 
 // ---------------------------------------------------------------------------
-// API
+// Oraciones (sobre el texto ORIGINAL: la normalización borra la puntuación)
 // ---------------------------------------------------------------------------
 
 /**
- * ¿El texto saliente promete una reserva? Devuelve el primer fragmento
- * infractor (en su forma ORIGINAL, con tildes y mayúsculas) para el registro
- * del incidente.
+ * Corte de oración: puntuación final SEGUIDA de espacio o del fin del texto,
+ * o un salto de línea. Así el alias «fuente.poeta.agua» y el importe
+ * «$50.000» no cortan nada.
  */
-export function detectBookingPromise(
-  text: string | null | undefined,
-  options?: { claimsOnly?: boolean }
-): BookingPromiseMatch {
-  const original = text ?? "";
-  if (!original.trim()) return { promises: false, match: null };
+function cortes(): RegExp {
+  return /[.!?…]+(?=\s|$)|\n/g;
+}
 
+/** Índice donde empieza la oración que contiene `indice`. */
+function inicioDeOracion(original: string, indice: number): number {
+  const corte = cortes();
+  let inicio = 0;
+  for (let m = corte.exec(original); m !== null && m.index < indice; m = corte.exec(original)) {
+    inicio = m.index + m[0].length;
+  }
+  return inicio;
+}
+
+/** Índice justo después del corte que cierra la oración que sigue a `desde`. */
+function finDeOracion(original: string, desde: number): number {
+  const corte = cortes();
+  corte.lastIndex = desde;
+  const m = corte.exec(original);
+  return m ? m.index + m[0].length : original.length;
+}
+
+// ---------------------------------------------------------------------------
+// Eximente a futuro (reglas `aFuturo` y familia `estado`)
+// ---------------------------------------------------------------------------
+
+/**
+ * Condición escrita ANTES, en la misma oración: «Una vez realizada, envianos
+ * el comprobante y ahí dejamos la reserva confirmada». Es la forma en la que
+ * los negocios que cobran la seña por chat explican el trámite (incidente de
+ * Bosque Douglas, 28-nov-2026: la guarda reemplazaba el mensaje con el
+ * alias). Para no perdonar «cuando llegues, ya está reservada», la condición
+ * tiene que hablar del PAGO.
+ */
+const CONDICION_PREVIA =
+  /\b(?:cuando|una\s+vez|recien|apenas|ni\s+bien|en\s+cuanto|luego\s+de|despues\s+de|hasta\s+que|si\s+(?:nos|me)|al\s+(?:recibir|llegar|acreditar|ver))\b/;
+const PAGO =
+  /\b(?:sen(?:a|as|ar|en|es)|pag(?:o|os|ar|as|ues|uen|amos)|abon\w*|transfer\w*|comprobantes?|deposit\w*)\b/;
+
+/**
+ * Tiempo futuro escrito ANTES, en la misma oración: «A la brevedad lo
+ * chequeamos y ya te confirmamos la reserva». El equipo anuncia lo que va a
+ * hacer; no afirma una reserva hecha. «Después» y «luego» sueltos NO entran:
+ * «te confirmo la reserva y después te paso el enlace» sí es una afirmación.
+ */
+const FUTURO_PREVIO =
+  /\b(?:a\s+la\s+brevedad|en\s+breve|en\s+un\s+(?:rato|ratito|momento|momentito|toque)|enseguida|en\s+seguida|mas\s+tarde)\b/;
+
+/** «lo chequeamos y (ya) te confirmamos»: revisar primero, confirmar después. */
+const CHEQUEO_PREVIO =
+  /\b(?:cheque|verific|revis|control|mir)(?:o|a|amos|an)\s+(?:\w+\s+){0,3}y\s+(?:ya\s+)?$/;
+
+/**
+ * Tiempo futuro PEGADO después del match: «te confirmamos la reserva a la
+ * brevedad». Pegado de verdad: sin coma ni punto en el original, para no
+ * perdonar «te confirmo la reserva, en un rato te paso el enlace».
+ */
+const FUTURO_POSTERIOR =
+  /^\s*(?:a\s+la\s+brevedad|en\s+breve|en\s+un\s+(?:rato|ratito|momento|momentito|toque)|enseguida|en\s+seguida|apenas|cuando|una\s+vez|ni\s+bien|en\s+cuanto)\b/;
+
+function esAFuturo(plano: string, original: string, indice: number, fin: number): boolean {
+  const inicio = inicioDeOracion(original, indice);
+  const antes = plano.slice(inicio, indice);
+  // El pago puede estar DENTRO del match («cuando recibamos la seña»), así
+  // que se busca hasta el fin del match; la condición, en cambio, tiene que
+  // empezar antes.
+  const tramo = plano.slice(inicio, fin);
+  const condicion = CONDICION_PREVIA.exec(tramo);
+  if (condicion && condicion.index < indice - inicio && PAGO.test(tramo.slice(condicion.index))) {
+    return true;
+  }
+  if (FUTURO_PREVIO.test(antes) || CHEQUEO_PREVIO.test(antes)) return true;
+  const despues = FUTURO_POSTERIOR.exec(plano.slice(fin, fin + 30));
+  if (despues) {
+    const tramo = original.slice(fin, fin + despues[0].length);
+    if (!/[,.;:!?\n]/.test(tramo)) return true;
+  }
+  return false;
+}
+
+// ---------------------------------------------------------------------------
+// API
+// ---------------------------------------------------------------------------
+
+/** El primer fragmento infractor, con su posición en el texto ORIGINAL. */
+function buscarPromesa(
+  original: string,
+  options?: { claimsOnly?: boolean }
+): { indice: number; largo: number } | null {
+  if (!original.trim()) return null;
   const plano = normalizar(original);
   let mejor: { indice: number; largo: number } | null = null;
 
@@ -410,13 +504,28 @@ export function detectBookingPromise(
         (regla.familia === "estado" &&
           (esCondicional(plano, fin) ||
             describeElProceso(plano, original, indice) ||
-            esDeOtro(plano, fin)));
+            esDeOtro(plano, fin))) ||
+        ((regla.familia === "estado" || regla.aFuturo === true) &&
+          esAFuturo(plano, original, indice, fin));
       if (perdonado) continue;
       if (!mejor || indice < mejor.indice) mejor = { indice, largo: bruto.length };
       break; // con la primera aparición válida de esta regla alcanza
     }
   }
+  return mejor;
+}
 
+/**
+ * ¿El texto saliente promete una reserva? Devuelve el primer fragmento
+ * infractor (en su forma ORIGINAL, con tildes y mayúsculas) para el registro
+ * del incidente.
+ */
+export function detectBookingPromise(
+  text: string | null | undefined,
+  options?: { claimsOnly?: boolean }
+): BookingPromiseMatch {
+  const original = text ?? "";
+  const mejor = buscarPromesa(original, options);
   if (!mejor) return { promises: false, match: null };
   return {
     promises: true,
@@ -488,3 +597,75 @@ export function stripBookingPromise(
  */
 export const PENDING_BOOKING_REPLY =
   "Ojo: la reserva todavía no está registrada. Para registrarla necesito tus datos completos y que me confirmes el resumen; apenas lo tenga, te paso el enlace para pagar la seña.";
+
+// ---------------------------------------------------------------------------
+// 051 · Calendarios iCal: el negocio reserva POR CHAT
+// ---------------------------------------------------------------------------
+
+/**
+ * Con calendarios de Airbnb (051) no hay conector que reserve: el complejo
+ * toma la reserva por chat y la confirma su equipo al recibir la seña. La
+ * frase de 016 («se completa en el sitio, no por chat») es FALSA para estos
+ * negocios, y reemplazar el mensaje entero le saca al cliente lo que sí
+ * necesitaba (el alias de la seña, el resumen). Incidente de Bosque Douglas,
+ * 28-nov-2026.
+ *
+ * Por eso aquí se recorta SOLO la oración que afirma o promete, y se agrega
+ * una nota verdadera para cualquier negocio: la reserva la confirma el
+ * equipo. Escrita para no disparar la propia guarda (lo verifica un test).
+ */
+export const STAYS_BOOKING_NOTE =
+  "La reserva queda confirmada recién cuando el equipo la registra.";
+
+/** La nota sola, cuando del mensaje no queda nada útil. */
+export function staysBookingReply(link?: string | null): string {
+  const enlace = enlaceUsable(link);
+  return enlace
+    ? `${STAYS_BOOKING_NOTE} Si preferís, podés hacerla directo acá 👉 ${enlace}`
+    : `${STAYS_BOOKING_NOTE} Si querés avanzar, decime y te paso los pasos 😊`;
+}
+
+/** Recortar puede dejar espacios dobles o renglones vacíos de más. */
+function prolijo(texto: string): string {
+  return texto
+    .split("\n")
+    .map((linea) => linea.replace(/[ \t]{2,}/g, " ").trimEnd())
+    .join("\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
+/** Sin al menos tres palabras, lo que queda no le sirve al cliente. */
+function tieneContenido(texto: string): boolean {
+  return (normalizar(texto).match(/[a-z0-9]{2,}/g) ?? []).length >= 3;
+}
+
+/**
+ * Lo que usa el pipeline con calendarios y sin conector: quita cada oración
+ * que promete y conserva el resto, más la nota. Si recortando no se limpia
+ * (no debería pasar: cada vuelta borra el match) o no queda nada, la nota
+ * sola. `match` es el PRIMER fragmento que disparó, para el registro.
+ */
+export function stripStaysBookingPromise(
+  text: string | null | undefined,
+  options?: { link?: string | null }
+): GuardedReply {
+  const original = text ?? "";
+  let actual = original;
+  let primero: string | null = null;
+  for (let vuelta = 0; vuelta < 8; vuelta += 1) {
+    const hallado = buscarPromesa(actual);
+    if (!hallado) break;
+    primero ??= actual.slice(hallado.indice, hallado.indice + hallado.largo);
+    const desde = inicioDeOracion(actual, hallado.indice);
+    const hasta = finDeOracion(actual, hallado.indice + hallado.largo);
+    actual = actual.slice(0, desde) + actual.slice(hasta);
+  }
+  if (primero === null) return { text: original, replaced: false, match: null };
+
+  const resto = prolijo(actual);
+  if (buscarPromesa(resto) || !tieneContenido(resto)) {
+    return { text: staysBookingReply(options?.link ?? null), replaced: true, match: primero };
+  }
+  return { text: `${resto}\n\n${STAYS_BOOKING_NOTE}`, replaced: true, match: primero };
+}

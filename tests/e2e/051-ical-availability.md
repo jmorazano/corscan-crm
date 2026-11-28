@@ -15,6 +15,17 @@ corre una vuelta del ticker; ai-mock con la sección `DISPONIBILIDAD DE LAS
 UNIDADES` → `check_stays` ante dos fechas, `[E2E_STAYS_PROMESA]` afirma una
 reserva.
 
+## Corrida 28-nov-2026 (fix guarda de promesas con calendarios): TODO VERDE (47/47)
+
+Incidente de Bosque Douglas: el mensaje de la seña con el alias se
+reemplazaba entero por «la reserva se completa en el sitio, no por chat»
+porque la frase del KB «Una vez realizada, envianos el comprobante y ahí
+dejamos la reserva confirmada» parecía una promesa. Ahora: `[E2E_STAYS_ALIAS]`
+→ el mensaje sale entero · `[E2E_STAYS_ALIAS_PROMESA]` → se va solo «te la
+reservo», el alias y el importe quedan y se suma «La reserva queda confirmada
+recién cuando el equipo la registra.» · `[E2E_STAYS_PROMESA]` (todo el
+mensaje promete) → la nota sola con el enlace del complejo, nunca «el sitio».
+
 ## Corrida 11-nov-2026: TODO VERDE (44/44)
 
 A — alta: host ajeno 400 · HTML en vez de calendario 422 sin guardar · alta

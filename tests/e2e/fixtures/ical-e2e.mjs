@@ -160,6 +160,29 @@ try {
   reply = await say(p1, "[E2E_STAYS_PROMESA] ¿y del 2026-12-20 al 2026-12-22 para 2?");
   console.log(`    agente: ${reply}`);
   check("la promesa de reserva no sale", reply && !/reserv[eé]|quedó reservada/i.test(reply.replace(/reservar/gi, "")), reply);
+  check("sin la frase de «el sitio» (el complejo reserva por chat)", reply && !reply.includes("se completa en el sitio"), reply);
+
+  // Incidente de Bosque Douglas (28-nov-2026): el mensaje de la seña con el
+  // alias se reemplazaba entero por «la reserva se completa en el sitio».
+  const pAlias = newPhone();
+  reply = await say(pAlias, "[E2E_STAYS_ALIAS] Dale, ¿cómo te pago la seña?");
+  console.log(`    agente: ${reply}`);
+  check(
+    "el mensaje del alias sale entero",
+    reply?.includes("fuente.poeta.agua") && reply.includes("ahí dejamos la reserva confirmada") && !reply.includes("se completa en el sitio"),
+    reply
+  );
+  const pAlias2 = newPhone();
+  reply = await say(pAlias2, "[E2E_STAYS_ALIAS_PROMESA] Dale, ¿cómo te pago la seña?");
+  console.log(`    agente: ${reply}`);
+  check(
+    "con una promesa real se va solo esa oración y el alias queda",
+    reply?.includes("fuente.poeta.agua") &&
+      reply.includes("$50.000") &&
+      !reply.includes("te la reservo") &&
+      reply.includes("La reserva queda confirmada recién cuando el equipo la registra."),
+    reply
+  );
 
   await mock({ setBusy: { id: "1002", ranges: [{ from: "2026-12-11", to: "2026-12-18" }] } });
   await mock({ setBusy: { id: "1003", ranges: [{ from: "2026-12-12", to: "2026-12-14" }] } });
