@@ -2,15 +2,22 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { Check, ChevronLeft, ChevronRight, Sparkles, UserRound } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, Sparkles, UserPlus, UserRound } from "lucide-react";
 import type { ConversationDto, StageDto } from "@/lib/types";
 import { cn, formatPhone } from "@/lib/utils";
 import { presenceHint, TEAM_SILENCE_DEFAULT_MS } from "@/lib/agent-presence";
 import { ChannelIcon } from "@/components/channel-icon";
 import { contactHandle } from "@/lib/instagram/messaging";
-import { nameEditFrom, nameEditedLabel, type NameEdit } from "@/lib/contact-name-edit";
+import {
+  nameEditFrom,
+  nameEditedLabel,
+  nameLooksLikePhone,
+  type NameEdit,
+} from "@/lib/contact-name-edit";
 import { ContactAvatar } from "@/components/avatar";
 import { Button } from "@/components/ui/button";
+import { Dialog } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
 import { TagEditor } from "@/components/tags/tag-editor";
@@ -58,6 +65,7 @@ export function ContactPanel({
   onPatchConversation,
   onDelete,
   onClose,
+  onContactRenamed,
   lastTeamAt = null,
 }: {
   conversation: ConversationDto;
@@ -75,7 +83,13 @@ export function ContactPanel({
   /** Borra la conversación o el contacto entero; null = éxito. */
   onDelete: (target: "conversation" | "contact") => Promise<string | null>;
   onClose: () => void;
+  /** Se llama tras agendar (renombrar) el contacto, para refrescar lista y encabezado. */
+  onContactRenamed?: () => void;
 }) {
+  const [naming, setNaming] = useState(false);
+  const [nameDraft, setNameDraft] = useState("");
+  const [savingName, setSavingName] = useState(false);
+  const [nameError, setNameError] = useState<string | null>(null);
   const [notes, setNotes] = useState("");
   const [nameEdit, setNameEdit] = useState<NameEdit | null>(null);
   const [notesLoaded, setNotesLoaded] = useState(false);
@@ -113,7 +127,41 @@ export function ContactPanel({
   useEffect(() => {
     setConfirmDelete(null);
     setDeleteError(null);
+    setNaming(false);
+    setNameError(null);
   }, [conversation.id]);
+
+  function openNaming() {
+    setNameDraft(
+      nameLooksLikePhone(conversation.contact.name, conversation.contact.phone)
+        ? ""
+        : conversation.contact.name
+    );
+    setNameError(null);
+    setNaming(true);
+  }
+
+  async function saveName() {
+    setSavingName(true);
+    setNameError(null);
+    const res = await fetch(`/api/contacts/${contactId}`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ name: nameDraft.trim() }),
+    }).catch(() => null);
+    const data = res ? await res.json().catch(() => null) : null;
+    setSavingName(false);
+    if (!res?.ok) {
+      setNameError(data?.error?.message ?? "No se pudo agendar el contacto; reintentá.");
+      return;
+    }
+    setNameEdit(nameEditFrom(data?.contact));
+    setNaming(false);
+    onContactRenamed?.();
+  }
+
+  const nameSaveDisabled =
+    !nameDraft.trim() || nameDraft.trim() === conversation.contact.name || savingName;
 
   async function runDelete(target: "conversation" | "contact") {
     setDeleting(true);
@@ -268,7 +316,7 @@ export function ContactPanel({
               seed={conversation.contact.id}
               size="md"
             />
-            <div className="min-w-0">
+            <div className="min-w-0 flex-1">
               <p className="truncate text-sm font-[650]">
                 {conversation.contact.name}
               </p>
@@ -286,6 +334,17 @@ export function ContactPanel({
                 </p>
               )}
             </div>
+            <button
+              type="button"
+              onClick={openNaming}
+              disabled={!notesLoaded}
+              aria-label="Agendar contacto"
+              title="Agendar contacto"
+              data-testid="contact-agendar"
+              className="ml-auto shrink-0 rounded p-1.5 text-text-3 hover:bg-accent hover:text-foreground disabled:opacity-50"
+            >
+              <UserPlus className="h-4 w-4" strokeWidth={1.7} />
+            </button>
           </div>
 
           {/* 030: datos que dio en el chat y de dónde llegó. */}
@@ -589,6 +648,55 @@ export function ContactPanel({
           </div>
         </section>
       </div>
+
+      <Dialog
+        open={naming}
+        onClose={() => !savingName && setNaming(false)}
+        title="Agendar contacto"
+        description="Queda guardado en el CRM; ni la IA ni la agenda del celular lo cambian."
+        size="sm"
+        testId="agendar-dialog"
+        footer={
+          <>
+            <Button
+              type="button"
+              variant="ghost"
+              disabled={savingName}
+              onClick={() => setNaming(false)}
+            >
+              Cancelar
+            </Button>
+            <Button
+              type="submit"
+              form="agendar-form"
+              disabled={nameSaveDisabled}
+            >
+              {savingName ? "Guardando…" : "Guardar"}
+            </Button>
+          </>
+        }
+      >
+        <form
+          id="agendar-form"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!nameSaveDisabled) void saveName();
+          }}
+        >
+          <label htmlFor="agendar-name" className="mb-1.5 block text-sm font-medium">
+            Nombre
+          </label>
+          <Input
+            id="agendar-name"
+            data-autofocus
+            maxLength={120}
+            placeholder="Ej. Alfredo Pérez"
+            value={nameDraft}
+            onChange={(e) => setNameDraft(e.target.value)}
+          />
+          {nameError && <p className="mt-3 text-xs text-destructive">{nameError}</p>}
+        </form>
+      </Dialog>
     </div>
   );
 }

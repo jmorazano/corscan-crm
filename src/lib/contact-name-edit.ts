@@ -17,6 +17,18 @@ export function nameEditFrom(contact: unknown): NameEdit | null {
   return { at: c.nameEditedAt, by: by || null };
 }
 
+/**
+ * El contacto todavía no está agendado: su "nombre" es el número.
+ * Sin letras y con los mismos dígitos que el teléfono (o ≥ 6 dígitos).
+ */
+export function nameLooksLikePhone(name: string, phone: string): boolean {
+  if (/\p{L}/u.test(name)) return false;
+  const digits = name.replace(/\D/g, "");
+  if (!digits) return false;
+  if (!phone.startsWith("ig:") && digits === phone.replace(/\D/g, "")) return true;
+  return digits.length >= 6;
+}
+
 function defaultFormat(iso: string): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "";

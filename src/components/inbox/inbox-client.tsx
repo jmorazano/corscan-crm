@@ -1166,6 +1166,10 @@ export function InboxClient() {
               <ContactPanel
                 conversation={selected}
                 lastTeamAt={lastTeamAt}
+                onContactRenamed={() => {
+                  void refetchConversations();
+                  setDetailRev((v) => v + 1);
+                }}
                 refreshKey={detailRev}
                 conversationFacets={facets}
                 onPatchConversation={patchConversation}
