@@ -113,3 +113,52 @@ describe("stripStaysBookingPromise · el mensaje del alias sale entero", () => {
     expect(dosVueltas.replaced).toBe(false);
   });
 });
+
+/**
+ * Incidentes de Bosque Douglas (28 y 29-nov-2026): ante «¿Cuántos baños
+ * tiene?» y «¿Se puede hacer late check out?» el agente no tenía el dato,
+ * derivó y escribió «Te lo confirmo…». La regla del clítico tomaba ese «lo»
+ * (el DATO) como la reserva y la respuesta salía reemplazada por la frase de
+ * la reserva. Disparador copiado de los logs: «Te lo confirmo».
+ */
+describe("«te lo confirmo» habla de un dato, no de la reserva", () => {
+  const LEGITIMAS = [
+    "Te lo confirmo con el equipo y te aviso 😊",
+    "Ese dato no lo tengo a mano. Te lo confirmo en un rato.",
+    "Buena pregunta 🙌 Te lo confirmo apenas me respondan.",
+    "Lo consulto con el equipo y te lo confirmo.",
+    "Lo consulto con el equipo y te la confirmo.",
+    "Pregunto y te la confirmo por acá.",
+    "La cantidad de baños te la confirmo con el equipo.",
+    "Te lo confirmamos a la brevedad.",
+    "te lo confirmo",
+  ];
+  for (const frase of LEGITIMAS) {
+    it(`no dispara: «${frase}»`, () => {
+      expect(detectBookingPromise(frase).promises).toBe(false);
+      expect(stripStaysBookingPromise(frase).replaced).toBe(false);
+    });
+  }
+
+  const SIGUEN_SIENDO_PROMESAS = [
+    "Te la confirmo, quedate tranquila.",
+    "Dale, te la confirmo para el finde.",
+    "La reserva te lo confirmo ya mismo.",
+    "Ya consulté y te confirmo la reserva.",
+    "Te confirmo la reserva para 6 personas.",
+  ];
+  for (const frase of SIGUEN_SIENDO_PROMESAS) {
+    it(`sigue disparando: «${frase}»`, () => {
+      expect(detectBookingPromise(frase).promises).toBe(true);
+    });
+  }
+
+  it("la respuesta derivada sale como la escribió el agente", () => {
+    const texto =
+      "Ese dato no lo tengo a mano 🙏 Te lo confirmo con el equipo y en breve te escriben.";
+    const resultado = stripStaysBookingPromise(texto);
+    expect(resultado.replaced).toBe(false);
+    expect(resultado.text).toBe(texto);
+    expect(resultado.text).not.toContain(STAYS_BOOKING_NOTE);
+  });
+});

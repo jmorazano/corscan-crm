@@ -131,6 +131,13 @@ interface Regla {
    * reservo») no: ninguna condición la vuelve inocente.
    */
   aFuturo?: boolean;
+  /**
+   * La regla solo cuenta si la MISMA oración (texto normalizado) también
+   * cumple este patrón. Para verbos que casi siempre hablan de otra cosa:
+   * «te lo confirmo» es, nueve de cada diez veces, un DATO que el agente no
+   * tiene a mano.
+   */
+  enOracion?: RegExp;
 }
 
 const REGLAS: Regla[] = [
@@ -223,12 +230,23 @@ const REGLAS: Regla[] = [
       "g"
     ),
   },
-  // «te la confirmo» — con clítico, el objeto es la reserva
+  // «te la confirmo» — con clítico femenino, el objeto es la reserva
   {
     id: "te-clitico-confirmo",
     familia: "compromiso",
-    patron: new RegExp(`\\bte\\s+(?:la|lo)\\s+confirm${FIN_1P}\\b`, "g"),
+    patron: new RegExp(`\\bte\\s+las?\\s+confirm${FIN_1P}\\b`, "g"),
     aFuturo: true,
+  },
+  // «te lo confirmo» — el clítico neutro casi siempre es un dato («¿cuántos
+  // baños tiene?» → «te lo confirmo con el equipo»). Incidentes de Bosque
+  // Douglas, 28 y 29-nov-2026: la guarda reemplazaba la respuesta entera por
+  // la frase de la reserva. Solo cuenta si la oración habla de la reserva.
+  {
+    id: "te-clitico-confirmo-neutro",
+    familia: "compromiso",
+    patron: new RegExp(`\\bte\\s+los?\\s+confirm${FIN_1P}\\b`, "g"),
+    aFuturo: true,
+    enOracion: /\b(?:reserv|sen(?:a|as)\b)/,
   },
   // «te confirmo la reserva» — sin clítico exige el objeto explícito, para no
   // pisar «te confirmo que hay lugar», que es correcto y necesario.
@@ -435,9 +453,21 @@ const PAGO =
 const FUTURO_PREVIO =
   /\b(?:a\s+la\s+brevedad|en\s+breve|en\s+un\s+(?:rato|ratito|momento|momentito|toque)|enseguida|en\s+seguida|mas\s+tarde)\b/;
 
-/** «lo chequeamos y (ya) te confirmamos»: revisar primero, confirmar después. */
+/**
+ * «lo chequeamos y (ya) te confirmamos», «lo consulto con el equipo y te la
+ * confirmo»: revisar o preguntar primero, confirmar después. Solo presente:
+ * «ya chequeé y te confirmo la reserva» es una afirmación.
+ */
 const CHEQUEO_PREVIO =
-  /\b(?:cheque|verific|revis|control|mir)(?:o|a|amos|an)\s+(?:\w+\s+){0,3}y\s+(?:ya\s+)?$/;
+  /\b(?:cheque|verific|revis|control|mir|consult|pregunt|averigu)(?:o|a|amos|an)\s+(?:\w+\s+){0,3}y\s+(?:ya\s+)?$/;
+
+/**
+ * «te la confirmo con el equipo»: la confirmación depende de otra persona,
+ * así que todavía no hay nada hecho. Pegado después del match, como
+ * `FUTURO_POSTERIOR`.
+ */
+const CONSULTA_POSTERIOR =
+  /^\s*con\s+(?:el|la|los|las|mi|mis|nuestro|nuestra)\s+(?:equipo|encargad[oa]s?|duen[oa]s?|administracion|recepcion|companer[oa]s?|chic[oa]s)\b/;
 
 /**
  * Tiempo futuro PEGADO después del match: «te confirmamos la reserva a la
@@ -459,7 +489,9 @@ function esAFuturo(plano: string, original: string, indice: number, fin: number)
     return true;
   }
   if (FUTURO_PREVIO.test(antes) || CHEQUEO_PREVIO.test(antes)) return true;
-  const despues = FUTURO_POSTERIOR.exec(plano.slice(fin, fin + 30));
+  const despues =
+    FUTURO_POSTERIOR.exec(plano.slice(fin, fin + 30)) ??
+    CONSULTA_POSTERIOR.exec(plano.slice(fin, fin + 40));
   if (despues) {
     const tramo = original.slice(fin, fin + despues[0].length);
     if (!/[,.;:!?\n]/.test(tramo)) return true;
@@ -498,6 +530,14 @@ function buscarPromesa(
       }
       const indice = encontrado.index;
       const fin = indice + bruto.length;
+      if (
+        regla.enOracion &&
+        !regla.enOracion.test(
+          plano.slice(inicioDeOracion(original, indice), finDeOracion(original, fin))
+        )
+      ) {
+        continue;
+      }
       const perdonado =
         estaNegado(plano, indice) ||
         esSoloAnotacion(plano, fin) ||
