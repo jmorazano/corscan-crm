@@ -72,6 +72,7 @@ const MIN = 60_000;
 const ago = (m: number) => new Date(Date.now() - m * MIN);
 
 type Setup = {
+  scope?: "all" | "selected";
   aiEnabled?: boolean;
   handoffAt?: Date | null;
   option?: boolean;
@@ -101,6 +102,7 @@ async function setup(s: Setup) {
       organizationId: "org1",
       enabled: true,
       tagPaymentReceipts: s.option ?? true,
+      agentScope: s.scope ?? "all",
       sharedPersonalNumber: false,
       teamSilenceMs: 10 * MIN,
     },
@@ -163,6 +165,37 @@ describe("runAgentTurn — acuse de comprobante (CRM-6)", () => {
     await runAgentTurn("c1");
     expect(h.sendText).toHaveBeenCalledTimes(1);
     expect(h.updates).toHaveLength(0);
+  });
+
+  it("en modo de prueba, un chat con la IA apagada queda fuera: no acusa (Distrito, 30-nov-2026)", async () => {
+    await setup({ scope: "selected", aiEnabled: false, handoffAt: null, history: [receipt()] });
+    const { runAgentTurn } = await import("@/server/ai/pipeline");
+    await runAgentTurn("c1");
+    expect(h.sendText).not.toHaveBeenCalled();
+    expect(h.chatJson).not.toHaveBeenCalled();
+  });
+
+  it("en modo de prueba, un chat de la prueba derivado a una persona sí acusa", async () => {
+    await setup({ scope: "selected", history: [receipt()] });
+    const { runAgentTurn } = await import("@/server/ai/pipeline");
+    await runAgentTurn("c1");
+    expect(h.sendText).toHaveBeenCalledTimes(1);
+  });
+
+  it("si la segunda lectura dijo que no es un comprobante, no acusa aunque la descripción lo nombre", async () => {
+    await setup({
+      aiEnabled: false,
+      handoffAt: null,
+      history: [
+        receipt({
+          mediaSummary: "una captura de pantalla de un comprobante de pago",
+          details: { paymentReceipt: false },
+        }),
+      ],
+    });
+    const { runAgentTurn } = await import("@/server/ai/pipeline");
+    await runAgentTurn("c1");
+    expect(h.sendText).not.toHaveBeenCalled();
   });
 
   it("con la opción apagada no manda nada", async () => {

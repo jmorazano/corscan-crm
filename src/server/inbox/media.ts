@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { eq, sql, type SQL } from "drizzle-orm";
 import { getDb, schema } from "@/lib/db";
 import { newId } from "@/lib/db/ids";
 import { scoped } from "@/lib/db/tenant";
@@ -20,7 +20,7 @@ import { getAiConfig } from "@/server/ai/credentials";
 import { maybeRunAgentTurn } from "@/server/ai/trigger";
 import { publish } from "@/server/events/bus";
 import { serializeMessage } from "@/server/inbox/ingest";
-import { tagIfPaymentReceipt } from "@/server/inbox/receipt-tag";
+import { paymentReceiptVerdict, tagIfPaymentReceipt } from "@/server/inbox/receipt-tag";
 import { isOptOutMessage, onInboundSideEffects } from "@/server/inbox/side-effects";
 import { getCredentialsByOrg } from "@/server/whatsapp/credentials";
 import { RECEIPT_NOTES } from "@/lib/sheets";
@@ -329,10 +329,7 @@ async function interpret(
     await finish(input, { state: "ready", summary: result.text });
     return;
   }
-  await finish(input, {
-    state: "ready",
-    summary: await withReceiptNote(input, result.text, media),
-  });
+  await finish(input, { state: "ready", ...(await withReceiptNote(input, result.text, media)) });
 }
 
 /**
@@ -344,21 +341,33 @@ async function withReceiptNote(
   input: { organizationId: string; conversationId: string; messageId: string; fileName?: string | null },
   summary: string,
   media: { data: Buffer; mimeType: string }
-): Promise<string> {
+): Promise<{ summary: string; paymentReceipt?: boolean }> {
+  const file = { bytes: media.data, mimeType: media.mimeType, fileName: input.fileName ?? null };
   const outcome = await recordReceiptFromMedia({
     organizationId: input.organizationId,
     conversationId: input.conversationId,
     messageId: input.messageId,
     summary,
-    media: { bytes: media.data, mimeType: media.mimeType, fileName: input.fileName ?? null },
+    media: file,
+  });
+  // 049/CRM-6: la etiqueta y el acuse no se fían solo de la descripción.
+  const verdict = await paymentReceiptVerdict({
+    organizationId: input.organizationId,
+    messageId: input.messageId,
+    summary,
+    outcome,
+    media: file,
   });
   await tagIfPaymentReceipt({
     organizationId: input.organizationId,
     conversationId: input.conversationId,
     summary,
-    confirmed: outcome === "recorded" || outcome === "duplicate",
+    verdict,
   });
-  return outcome ? `${summary} — ${RECEIPT_NOTES[outcome]}` : summary;
+  return {
+    summary: outcome ? `${summary} — ${RECEIPT_NOTES[outcome]}` : summary,
+    ...(verdict === null ? {} : { paymentReceipt: verdict }),
+  };
 }
 
 /** 027: publica el mensaje como está (con su binario), sin cambiarlo. */
@@ -437,10 +446,7 @@ async function readPdf(
     await finish(input, { state: "failed", errorCode: "document" });
     return;
   }
-  await finish(input, {
-    state: "ready",
-    summary: await withReceiptNote(input, result.text, media),
-  });
+  await finish(input, { state: "ready", ...(await withReceiptNote(input, result.text, media)) });
 }
 
 /**
@@ -490,25 +496,32 @@ async function finish(
     skipAgent?: boolean;
   },
   outcome:
-    | { state: "ready"; text?: string; summary?: string }
+    | { state: "ready"; text?: string; summary?: string; paymentReceipt?: boolean }
     | { state: "failed"; errorCode: MediaErrorCode }
 ): Promise<void> {
   const db = getDb();
   const patch: Partial<typeof schema.message.$inferInsert> = {
     mediaState: outcome.state,
   };
+  let detailsPatch: SQL | null = null;
   if (outcome.state === "ready") {
     // La transcripción ES lo que dijo la persona: va a `text` (D3).
     if (outcome.text) patch.text = outcome.text;
     // La descripción la escribió la IA: jamás se hace pasar por texto suyo.
     if (outcome.summary) patch.mediaSummary = outcome.summary;
+    // 049/CRM-6: veredicto de la segunda lectura, sin pisar otras marcas.
+    if (typeof outcome.paymentReceipt === "boolean") {
+      detailsPatch = sql`coalesce(${schema.message.details}, '{}'::jsonb) || ${JSON.stringify({
+        paymentReceipt: outcome.paymentReceipt,
+      })}::jsonb`;
+    }
   } else {
     patch.error = MEDIA_ERRORS[outcome.errorCode];
   }
 
   const updated = await db
     .update(schema.message)
-    .set(patch)
+    .set(detailsPatch ? { ...patch, details: detailsPatch } : patch)
     .where(eq(schema.message.id, input.messageId))
     .returning();
   const message = updated[0];

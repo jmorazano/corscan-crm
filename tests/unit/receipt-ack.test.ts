@@ -55,6 +55,40 @@ describe("isReceiptMessage", () => {
   });
 });
 
+describe("isReceiptMessage — segunda lectura", () => {
+  it("el veredicto guardado manda sobre la descripción", () => {
+    expect(isReceiptMessage(receipt(0, { details: { paymentReceipt: false } }))).toBe(false);
+    expect(
+      isReceiptMessage(receipt(0, { mediaSummary: "Una foto de un lote.", details: { paymentReceipt: true } }))
+    ).toBe(true);
+  });
+  it("la captura de la configuración del CRM no es un comprobante (Distrito, 30-nov-2026)", () => {
+    expect(
+      isReceiptMessage(
+        receipt(0, {
+          mediaSummary: "una captura de pantalla de una configuración de software para etiquetar comprobantes de pago.",
+        })
+      )
+    ).toBe(false);
+  });
+});
+
+describe("needsReceiptAck — modo de prueba", () => {
+  it("con la IA apagada por el modo de prueba no acusa", () => {
+    expect(
+      needsReceiptAck({ ...base, aiEnabled: false, handoffAt: null, agentScope: "selected", history: [receipt(-1)] })
+    ).toBe(false);
+  });
+  it("con todas las conversaciones, la IA apagada a mano sigue acusando", () => {
+    expect(
+      needsReceiptAck({ ...base, aiEnabled: false, handoffAt: null, agentScope: "all", history: [receipt(-1)] })
+    ).toBe(true);
+  });
+  it("un chat de la prueba en atención humana acusa", () => {
+    expect(needsReceiptAck({ ...base, agentScope: "selected", history: [receipt(-1)] })).toBe(true);
+  });
+});
+
 describe("needsReceiptAck", () => {
   it("acusa en atención humana", () => {
     expect(needsReceiptAck({ ...base, history: [receipt(-1)] })).toBe(true);

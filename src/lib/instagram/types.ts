@@ -75,6 +75,13 @@ export type MessageDetails = {
   followUp?: { step: number };
   /** CRM-6: acuse automático de comprobante; no cierra la espera de 048. */
   receiptAck?: boolean;
+  /**
+   * Veredicto de la segunda lectura del adjunto (¿es la prueba de un pago
+   * hecho?). Manda sobre la descripción para la etiqueta de 049 y el acuse de
+   * CRM-6. Ausente = sin segunda lectura (mensajes viejos, opción apagada o
+   * fallo del proveedor): decide la descripción.
+   */
+  paymentReceipt?: boolean;
   /** CRM-6: adjunto que solo se guarda (026): su descarga no reprograma el turno. */
   storeOnly?: boolean;
   /**

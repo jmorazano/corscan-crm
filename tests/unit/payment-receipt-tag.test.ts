@@ -36,6 +36,11 @@ describe("isPaymentReceiptSummary", () => {
     "una captura de pantalla de un mail de cancelación de reserva por falta de pago de la seña.",
     "una foto de la cabaña con la pileta",
     "no es un comprobante, es una lista de precios",
+    // Capturas del CRM mandadas por WhatsApp (Distrito, 30-nov-2026).
+    "una captura de pantalla de una configuración de software para etiquetar comprobantes de pago.",
+    "una captura de pantalla de la configuración de un asistente de WhatsApp, mostrando las instrucciones y el límite de caracteres.",
+    "una captura de pantalla de la configuración de un agente de IA para WhatsApp.",
+    "una captura de pantalla de un panel de control que identifica comprobantes de pago automáticamente.",
     "",
   ])("no marca: %s", (summary) => {
     expect(isPaymentReceiptSummary(summary)).toBe(false);

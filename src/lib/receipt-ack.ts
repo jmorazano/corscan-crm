@@ -20,14 +20,20 @@ export type AckMessage = {
   status: string;
   mediaState: string | null;
   mediaSummary: string | null;
-  details: { standby?: boolean; storeOnly?: boolean } | null;
+  details: { standby?: boolean; storeOnly?: boolean; paymentReceipt?: boolean } | null;
 };
 
 /** ¿Es un comprobante de pago leído (imagen o PDF)? `failed` solo no confirma nada. */
-export function isReceiptMessage(m: Pick<AckMessage, "direction" | "type" | "mediaState" | "mediaSummary">): boolean {
+export function isReceiptMessage(
+  m: Pick<AckMessage, "direction" | "type" | "mediaState" | "mediaSummary"> & {
+    details?: AckMessage["details"];
+  }
+): boolean {
   if (m.direction !== "in") return false;
   if (m.type !== "image" && m.type !== "document") return false;
   if (m.mediaState !== "ready") return false;
+  // La segunda lectura del adjunto manda sobre la descripción.
+  if (typeof m.details?.paymentReceipt === "boolean") return m.details.paymentReceipt;
   const summary = m.mediaSummary ?? "";
   return (
     isPaymentReceiptSummary(summary) ||
@@ -68,9 +74,16 @@ export function needsReceiptAck(input: {
   handoffAt: Date | null;
   lastTeamAt: Date | null;
   now: Date;
+  /**
+   * Modo de prueba de la empresa: con `selected`, la IA apagada quiere decir
+   * «este chat no está en la prueba» (lo apagó el modo, no una persona), y el
+   * agente no habla ahí ni para acusar (Distrito, 30-nov-2026).
+   */
+  agentScope?: "all" | "selected";
 }): boolean {
   if (!input.enabled) return false;
   if (input.aiEnabled && !input.handoffAt) return false;
+  if (!input.aiEnabled && input.agentScope === "selected") return false;
 
   let receipt: AckMessage | null = null;
   for (let i = input.history.length - 1; i >= 0; i--) {

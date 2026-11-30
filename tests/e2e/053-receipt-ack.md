@@ -20,3 +20,11 @@ Chat de WhatsApp con ventana de 24 h abierta.
    que la IA retome y quite la marca (031).
 8. Dos comprobantes seguidos → un acuse; otro comprobante después del acuse → otro acuse.
 9. El acuse no cancela el aviso al propietario de 048.
+10. **Modo de prueba** («solo las que yo prenda»): un chat con la IA apagada
+    está fuera de la prueba → sin acuse (se etiqueta igual). Un chat de la
+    prueba en atención humana sí acusa.
+11. **Captura que nombra comprobantes sin serlo** (la configuración del CRM,
+    30-nov-2026): la segunda lectura (`details.paymentReceipt = false`) manda
+    sobre la descripción → sin etiqueta y sin acuse.
+
+Guion: `node tests/e2e/fixtures/receipt-robust-e2e.mjs` (casos 3, 10 y 11).

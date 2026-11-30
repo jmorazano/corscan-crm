@@ -17,7 +17,7 @@ import { ATTACHMENT_MARKER } from "@/lib/inbound-media";
 import { STICKER_DESCRIBE_MARKER, TRAINER_IMAGE_READ_MARKER } from "@/lib/ai";
 import { TRAINER_IMAGE_MARKER } from "@/lib/trainer-image";
 import { DYNAMIC_TOOLS_HEADING } from "@/server/mcp/dynamic-tools";
-import { RECEIPT_EXTRACT_MARKER } from "@/lib/ai/receipt";
+import { RECEIPT_CONFIRM_MARKER, RECEIPT_EXTRACT_MARKER } from "@/lib/ai/receipt";
 
 /**
  * Proveedor LLM determinista para el self-test (contrato mocks.md).
@@ -208,6 +208,10 @@ function aiMockCompletionCore(messages: InMessage[]): string {
   const lastUserMsg = [...messages].reverse().find((m) => m.role === "user");
   // 034: lectura completa del comprobante (antes que imagen/PDF: también trae archivo).
   const sys0 = textOf(messages.find((m) => m.role === "system")?.content);
+  // 049/CRM-6: segunda lectura; un archivo con «notreceipt» no es comprobante.
+  if (sys0.includes(RECEIPT_CONFIRM_MARKER)) {
+    return JSON.stringify({ is_receipt: !/notreceipt/.test(attachmentText(lastUserMsg?.content)) });
+  }
   if (sys0.includes(RECEIPT_EXTRACT_MARKER)) {
     return mockReceiptExtraction(sys0, attachmentText(lastUserMsg?.content));
   }

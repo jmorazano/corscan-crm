@@ -470,8 +470,14 @@ export async function runAgentTurn(conversationId: string): Promise<void> {
     windowMs,
   });
   const windowMinutes = Math.round(windowMs / 60_000);
+  // En modo de prueba (`selected`) un chat con la IA apagada está fuera de la
+  // prueba: el agente no habla ahí, tampoco para acusar un comprobante.
   const ackCandidate =
-    !conversation.isTest && profile.tagPaymentReceipts && (!conversation.aiEnabled || conversation.handoffAt !== null);
+    !conversation.isTest &&
+    profile.tagPaymentReceipts &&
+    (conversation.aiEnabled
+      ? conversation.handoffAt !== null
+      : profile.agentScope !== "selected");
   // CRM-6: con una imagen o PDF todavía en lectura no se decide nada (ni el
   // acuse ni la retoma): al terminar, media.ts suelta otro turno.
   if (ackCandidate && hasPendingAttachment(history, new Date())) return;
@@ -490,6 +496,7 @@ export async function runAgentTurn(conversationId: string): Promise<void> {
       // Un envío fallido del equipo no le llegó al cliente: no cuenta.
       lastTeamAt: await lastTeamMessageAt(organizationId, conversationId, { skipFailed: true }),
       now: new Date(),
+      agentScope: profile.agentScope,
     })
   ) {
     await deliverReply(conversation, RECEIPT_ACK_TEXT, null, { receiptAck: true });

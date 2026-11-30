@@ -23,6 +23,16 @@ const NATURE_CHARS = 160;
 const BEFORE_PAYING =
   /datos (?:bancarios )?(?:para|de)\b|para (?:hacer|realizar|recibir|pagar)\b|\bno es un comprobante\b/i;
 
+/**
+ * Habla del software que maneja comprobantes, no de un pago: capturas de la
+ * configuración del CRM («…de una configuración de software para etiquetar
+ * comprobantes de pago», 30-nov-2026, Distrito) o de un agente de IA. Un
+ * comprobante real describe una transferencia, una billetera o un recibo, y
+ * nunca un panel de ajustes.
+ */
+const ABOUT_SOFTWARE =
+  /\bconfiguraci[oó]n\b|\bajustes\b|\binterfaz\b|\bpanel de (?:control|administraci[oó]n)\b|\bsoftware\b|\bCRM\b|\b(?:agente|asistente) (?:de IA|de inteligencia artificial|virtual|de WhatsApp)\b|\b(?:etiquetar|identificar|clasificar|gestionar|detectar|procesar|leer|reconocer) (?:los |sus |de )?comprobantes\b/i;
+
 const PAID = [
   /\bcomprobantes?\b/i,
   /\brecibos? de (?:pago|cobranza|transferencia)\b/i,
@@ -36,6 +46,6 @@ const PAID = [
 /** ¿La descripción del adjunto dice que es la prueba de un pago hecho? */
 export function isPaymentReceiptSummary(summary: string | null | undefined): boolean {
   const nature = (summary ?? "").slice(0, NATURE_CHARS);
-  if (!nature.trim() || BEFORE_PAYING.test(nature)) return false;
+  if (!nature.trim() || BEFORE_PAYING.test(nature) || ABOUT_SOFTWARE.test(nature)) return false;
   return PAID.some((pattern) => pattern.test(nature));
 }
