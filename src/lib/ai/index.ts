@@ -42,6 +42,41 @@ export type ChatMessage = {
   content: string | ContentPart[];
 };
 
+/** Encabezado de un aviso del CRM que viaja con rol `user` (ver `endWithReplyTurn`). */
+export const SYSTEM_NOTICE_PREFIX = "[Aviso del sistema: no lo escribió el cliente]";
+/** Cierre cuando el pedido terminaba en un mensaje del agente sin aviso detrás. */
+export const REPLY_NOW_NOTICE = `${SYSTEM_NOTICE_PREFIX} Respondé ahora con el objeto JSON indicado.`;
+
+/**
+ * Que el pedido NUNCA termine en un mensaje `assistant` (1-dic-2026).
+ *
+ * Para los modelos de Anthropic un `assistant` al final es «prefill»: el
+ * modelo CONTINÚA ese mensaje en vez de contestar, y OpenRouter saca a
+ * `system` los avisos de sistema que vienen después, así que
+ * `[..., assistant, system]` también termina en el agente. Pasaba en el
+ * seguimiento (042), en el reintento por formato de `chatJson`, en las
+ * correcciones del turno (promesa sin consultar, tope del conector) y con
+ * el resultado del calendario. Con Claude todo eso fallaba siempre.
+ *
+ * Los avisos de sistema que siguen al último mensaje del agente pasan a un
+ * único mensaje `user` marcado como aviso del CRM, en el mismo lugar; si no
+ * hay ninguno, se agrega `REPLY_NOW_NOTICE`. Un pedido que ya termina en
+ * `user` no se toca.
+ */
+export function endWithReplyTurn(messages: readonly ChatMessage[]): ChatMessage[] {
+  let last = messages.length - 1;
+  while (last >= 0 && messages[last]!.role === "system") last--;
+  if (last < 0 || messages[last]!.role !== "assistant") return [...messages];
+  const notices = messages
+    .slice(last + 1)
+    .map((m) => (typeof m.content === "string" ? m.content : ""))
+    .filter((t) => t.trim());
+  const tail: ChatMessage = notices.length
+    ? { role: "user", content: `${SYSTEM_NOTICE_PREFIX}\n${notices.join("\n\n")}` }
+    : { role: "user", content: REPLY_NOW_NOTICE };
+  return [...messages.slice(0, last + 1), tail];
+}
+
 /**
  * Modelo de transcripción por defecto (015): tiene que aceptar entrada de
  * audio; NUNCA se cae al modelo del agente (puede no aceptarla).
@@ -206,15 +241,16 @@ export async function chatJson<T>(
       lastStatus = undefined;
       const zeroRetention = config.zeroRetention === true;
       let raw: string;
+      const toSend = endWithReplyTurn(attemptMessages);
       try {
-        raw = await callProvider(config.token, model, attemptMessages, maxTokens, opts?.timeoutMs, {}, zeroRetention);
+        raw = await callProvider(config.token, model, toSend, maxTokens, opts?.timeoutMs, {}, zeroRetention);
       } catch (err) {
         // Con datos de Google el pedido NO se relaja: si el modelo elegido no
         // tiene endpoint con retención cero, va a uno que sí lo tiene.
         if (!zeroRetention || !isZdrUnavailable(err) || model === ZDR_FALLBACK_MODEL) throw err;
         console.warn(`[ia] ${model} sin endpoint de retención cero: se usa ${ZDR_FALLBACK_MODEL}`);
         model = ZDR_FALLBACK_MODEL;
-        raw = await callProvider(config.token, model, attemptMessages, maxTokens, opts?.timeoutMs, {}, zeroRetention);
+        raw = await callProvider(config.token, model, toSend, maxTokens, opts?.timeoutMs, {}, zeroRetention);
       }
       lastRaw = raw;
       const extracted = extractJson(raw);

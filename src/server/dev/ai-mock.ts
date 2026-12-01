@@ -14,7 +14,7 @@ import {
   STAYS_MARKER,
 } from "@/server/mcp/markers";
 import { ATTACHMENT_MARKER } from "@/lib/inbound-media";
-import { STICKER_DESCRIBE_MARKER, TRAINER_IMAGE_READ_MARKER } from "@/lib/ai";
+import { REPLY_NOW_NOTICE, STICKER_DESCRIBE_MARKER, SYSTEM_NOTICE_PREFIX, TRAINER_IMAGE_READ_MARKER } from "@/lib/ai";
 import { TRAINER_IMAGE_MARKER } from "@/lib/trainer-image";
 import { DYNAMIC_TOOLS_HEADING } from "@/server/mcp/dynamic-tools";
 import { RECEIPT_CONFIRM_MARKER, RECEIPT_EXTRACT_MARKER } from "@/lib/ai/receipt";
@@ -138,7 +138,34 @@ function mockReceiptExtraction(system: string, file: string): string {
   return JSON.stringify({ is_receipt: true, values, operation_id: op, amount: "80000" });
 }
 
-export function aiMockCompletion(messages: InMessage[]): string {
+/** Lo que contesta Claude a un pedido que termina en un mensaje del agente. */
+export const MOCK_PREFILL_CONTINUATION = "\n\nMientras tanto, ¿hay algo más en lo que te pueda ayudar?";
+
+/**
+ * Los avisos del CRM viajan como `user` con `SYSTEM_NOTICE_PREFIX` (ver
+ * `endWithReplyTurn`); las perillas del mock los esperan como `system`.
+ */
+function fromNotices(messages: InMessage[]): InMessage[] {
+  const out: InMessage[] = [];
+  for (const m of messages) {
+    const text = m.role === "user" ? textOf(m.content) : "";
+    if (text.startsWith(SYSTEM_NOTICE_PREFIX)) {
+      if (text === REPLY_NOW_NOTICE) continue;
+      out.push({ ...m, role: "system", content: text.slice(SYSTEM_NOTICE_PREFIX.length).trimStart() });
+    } else {
+      out.push(m);
+    }
+  }
+  return out;
+}
+
+export function aiMockCompletion(rawMessages: InMessage[]): string {
+  // Como Claude: un pedido que termina en un mensaje del agente (los avisos
+  // de sistema no cuentan: Anthropic los saca a `system`) se CONTINÚA en vez
+  // de contestar el JSON. Así el E2E ve si algún camino vuelve a mandarlo.
+  const lastTurn = [...rawMessages].reverse().find((m) => m.role !== "system");
+  if (lastTurn?.role === "assistant") return MOCK_PREFILL_CONTINUATION;
+  const messages = fromNotices(rawMessages);
   const system = textOf(messages.find((m) => m.role === "system")?.content);
   // 042: el turno que redacta un seguimiento.
   if (system.startsWith(FOLLOW_UP_MARKER)) return dispatchFollowUp(messages, system);
@@ -153,11 +180,6 @@ export function aiMockCompletion(messages: InMessage[]): string {
  * «[E2E_SEG_PRECIO]» → el texto trae un importe (la guarda → respaldo).
  */
 function dispatchFollowUp(messages: InMessage[], system: string): string {
-  // Como Claude: si el pedido termina en un mensaje del agente (los avisos
-  // de sistema del reintento no cuentan: Anthropic los saca a `system`), lo
-  // CONTINÚA en vez de responder el JSON.
-  const lastTurn = [...messages].reverse().find((m) => m.role !== "system");
-  if (lastTurn?.role === "assistant") return "\n\nMientras tanto, ¿hay algo más en lo que te pueda ayudar?";
   const client = messages
     .filter((m) => m.role === "user")
     .map((m) => textOf(m.content))
