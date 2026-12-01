@@ -331,6 +331,9 @@ async function sendFollowUp(input: {
       event: { reason: "agent_none", ...(draft.reason ? { detail: draft.reason } : {}) },
     };
   }
+  if (draft.kind === "failed") {
+    return { status: "skipped", reason: "draft_failed", event: { reason: "draft_failed", detail: draft.reason } };
+  }
   if (draft.source === "fallback" && draft.note) {
     console.warn(`[seguimiento] respaldo en ${conversation.id}: ${draft.note}`);
   }

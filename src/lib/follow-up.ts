@@ -46,6 +46,7 @@ export type FollowUpSkipReason =
   | "no_slot" // no hay horario permitido antes de que cierre la ventana
   | "not_agent" // lo último no lo mandó el agente (campaña, API…)
   | "agent_none" // el agente decidió que no correspondía
+  | "draft_failed" // el modelo no pudo redactarlo (proveedor o formato): no se manda el respaldo genérico
   | "customer_replied"; // el cliente escribió mientras se redactaba
 
 export type FollowUpMessage = {
@@ -331,6 +332,7 @@ export const FOLLOW_UP_REASON_LABELS: Record<FollowUpSkipReason, string> = {
   no_slot: "no quedaba horario antes de que cierre la ventana",
   not_agent: "lo último no lo mandó el agente",
   agent_none: "la IA decidió no mandarlo",
+  draft_failed: "la IA no pudo redactarlo",
   customer_replied: "el cliente escribió mientras se redactaba",
 };
 

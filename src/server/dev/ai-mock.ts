@@ -149,10 +149,15 @@ export function aiMockCompletion(messages: InMessage[]): string {
 /**
  * 042: perillas del seguimiento. El último mensaje del CLIENTE manda:
  * «[E2E_SEG_NADA]» → el modelo decide no mandar el recordatorio;
- * «[E2E_SEG_ROTO]» → JSON inválido (sale el texto de respaldo);
+ * «[E2E_SEG_ROTO]» → JSON inválido (no sale nada: línea «no lo pudo redactar»);
  * «[E2E_SEG_PRECIO]» → el texto trae un importe (la guarda → respaldo).
  */
 function dispatchFollowUp(messages: InMessage[], system: string): string {
+  // Como Claude: si el pedido termina en un mensaje del agente (los avisos
+  // de sistema del reintento no cuentan: Anthropic los saca a `system`), lo
+  // CONTINÚA en vez de responder el JSON.
+  const lastTurn = [...messages].reverse().find((m) => m.role !== "system");
+  if (lastTurn?.role === "assistant") return "\n\nMientras tanto, ¿hay algo más en lo que te pueda ayudar?";
   const client = messages
     .filter((m) => m.role === "user")
     .map((m) => textOf(m.content))

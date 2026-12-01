@@ -32,7 +32,25 @@ type Message = typeof schema.message.$inferSelect;
 
 export type FollowUpDraft =
   | { kind: "text"; text: string; source: "agent" | "fallback"; note?: string }
-  | { kind: "none"; reason: string | null };
+  | { kind: "none"; reason: string | null }
+  /**
+   * El modelo no lo pudo redactar (proveedor caído, formato inválido). NO se
+   * manda el respaldo: un texto fijo que no leyó la charla puede pedir algo
+   * que el cliente ya mandó (caso Distrito, 1-dic-2026).
+   */
+  | { kind: "failed"; reason: string };
+
+/**
+ * Cierre del pedido: el historial del seguimiento SIEMPRE termina en un
+ * mensaje del agente (si no, no habría seguimiento). Con un `assistant` al
+ * final, los modelos de Anthropic lo toman como un mensaje a medio escribir
+ * y lo CONTINÚAN en vez de devolver el JSON (verificado en producción con
+ * claude-sonnet-4.5: los seguimientos de Distrito salían todos con el
+ * respaldo). Este turno del «usuario» deja claro que ahora toca responder.
+ */
+export const FOLLOW_UP_NUDGE =
+  `${FOLLOW_UP_MARKER} Aviso del sistema, no lo escribió el cliente: el cliente no respondió desde tu último mensaje. ` +
+  "Redactá ahora el recordatorio (o decidí no mandarlo) respondiendo ÚNICAMENTE el objeto JSON indicado.";
 
 export function buildFollowUpPrompt(input: {
   profile: Pick<Profile, "name" | "tone" | "instructions">;
@@ -49,7 +67,7 @@ export function buildFollowUpPrompt(input: {
     profile.tone ? `Tono: ${profile.tone}` : null,
     profile.instructions ? `Instrucciones del negocio (para el tono y el contexto):\n${profile.instructions}` : null,
     step === 1
-      ? "Objetivo: retomar la charla desde donde quedó. Si le pediste datos (fechas, cantidad de personas…), recordáselo; si ya le pasaste opciones o precio, preguntale si pudo verlo o si le queda alguna duda."
+      ? "Objetivo: retomar la charla desde donde quedó. Si le pediste datos o documentos (fechas, cantidad de personas, fotos…), recordáselo; si ya le pasaste opciones o precio, preguntale si pudo verlo o si le queda alguna duda."
       : "Objetivo: el último recordatorio. Dejale el contacto a disposición para más adelante, sin presionar, y despedite con calidez.",
     input.greetingName
       ? `Saludalo por su nombre: ${input.greetingName}.`
@@ -59,6 +77,7 @@ export function buildFollowUpPrompt(input: {
     "- NO repitas lo que ya dijiste ni inventes datos: nada de precios, importes, disponibilidad, fechas, descuentos ni promociones nuevas.",
     "- NO digas que reservaste, confirmaste o anotaste nada.",
     "- NO pongas enlaces, teléfonos ni emails salvo que aparezcan en el ejemplo de abajo.",
+    "- Antes de recordarle algo que le pediste, revisá lo que el cliente mandó DESPUÉS (textos, fotos, documentos): no le vuelvas a pedir lo que ya mandó; recordale solo lo que de verdad falta.",
     "- Si por la conversación un recordatorio no tiene sentido (ya resolvió, se despidió, pidió que no le escriban), no lo mandes.",
     `Ejemplo del negocio para este recordatorio (podés usarlo tal cual o adaptarlo a la charla): «${input.fallback}»`,
     "Respondé ÚNICAMENTE un objeto JSON:",
@@ -122,8 +141,9 @@ export function guardFollowUpText(
 }
 
 /**
- * Redacta el seguimiento. Nunca lanza: cualquier problema del proveedor o del
- * texto termina en el respaldo.
+ * Redacta el seguimiento. Nunca lanza. Si una guarda tuvo que tocar el texto
+ * del modelo, sale el respaldo; si el modelo no lo pudo redactar, no sale
+ * nada (`failed`).
  */
 export async function draftFollowUp(input: {
   aiConfig: AiConfig | null;
@@ -140,10 +160,19 @@ export async function draftFollowUp(input: {
   const system = buildFollowUpPrompt(input);
   const history = followUpHistory(input.history);
   try {
-    const result = await chatJson(input.aiConfig, FollowUpAction, [{ role: "system", content: system }, ...history], {
-      maxTokens: 400,
-    });
-    if (!result.ok) return fallback(`el proveedor no respondió (${result.error})`);
+    const result = await chatJson(
+      input.aiConfig,
+      FollowUpAction,
+      [{ role: "system", content: system }, ...history, { role: "user", content: FOLLOW_UP_NUDGE }],
+      { maxTokens: 400 }
+    );
+    if (!result.ok) {
+      console.warn(`[seguimiento] el modelo no lo redactó (${result.error}): ${result.detail.slice(0, 300)}`);
+      return {
+        kind: "failed",
+        reason: result.error === "invalid_output" ? "respondió en un formato inválido" : "el proveedor de IA no respondió",
+      };
+    }
     if (result.data.action === "none") {
       return { kind: "none", reason: result.data.reason?.trim().slice(0, 200) || null };
     }
@@ -158,6 +187,6 @@ export async function draftFollowUp(input: {
     return { kind: "text", text: guarded.text, source: "agent" };
   } catch (err) {
     console.error("[seguimiento] falló la redacción:", err instanceof Error ? err.message : err);
-    return fallback("falló la redacción");
+    return { kind: "failed", reason: "falló la redacción" };
   }
 }

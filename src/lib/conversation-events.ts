@@ -197,6 +197,13 @@ function followUpText(reason: string | null, d: ConversationEventDetails): { tex
           : `La IA decidió no mandar el seguimiento ${n}.`,
         tone: "neutral",
       };
+    case "draft_failed":
+      return {
+        text: d.detail
+          ? `El seguimiento ${n} no se mandó: la IA no lo pudo redactar (${d.detail}).`
+          : `El seguimiento ${n} no se mandó: la IA no lo pudo redactar.`,
+        tone: "error",
+      };
     default:
       return { text: `El seguimiento ${n} se omitió.`, tone: "neutral" };
   }
