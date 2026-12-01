@@ -230,7 +230,7 @@ export function AiCard() {
                 placeholder={defaults.transcriptionModel || "default de producto"}
               />
               <p className="text-xs text-muted-foreground">
-                Modelo con entrada de audio (p. ej. google/gemini-2.5-flash).
+                Modelo con entrada de audio (p. ej. google/gemini-3.7-flash).
                 Transcribe las notas de voz que le mandás a tu agente y las
                 que mandan tus clientes.
               </p>

@@ -45,14 +45,21 @@ export type ChatMessage = {
 /**
  * Modelo de transcripción por defecto (015): tiene que aceptar entrada de
  * audio; NUNCA se cae al modelo del agente (puede no aceptarla).
+ *
+ * 1-dic-2026: OpenRouter retiró google/gemini-2.5-flash (404 «no provider
+ * serves this model anymore») y desde las 10 h fallaban TODOS los audios,
+ * imágenes y PDF de clientes. gemini-3.7-flash: audio, imagen, PDF y video;
+ * probado en producción con los adjuntos que habían fallado. Razona SIEMPRE
+ * (no se puede apagar): por eso los topes de salida de las lecturas dejan
+ * lugar para el razonamiento.
  */
-export const DEFAULT_TRANSCRIPTION_MODEL = "google/gemini-2.5-flash";
+export const DEFAULT_TRANSCRIPTION_MODEL = "google/gemini-3.7-flash";
 /**
  * Modelo de visión por defecto (022): acepta `image_url`. Lo usan las
  * imágenes del Entrenador y las de los clientes (020). Aparte del de
  * transcripción para que cada empresa pueda elegir uno distinto.
  */
-export const DEFAULT_VISION_MODEL = "google/gemini-2.5-flash";
+export const DEFAULT_VISION_MODEL = "google/gemini-3.7-flash";
 
 /** Config de IA resuelta por empresa (defaults de producto ya aplicados). */
 export type AiConfig = {
@@ -76,9 +83,8 @@ export type AiConfig = {
 
 /**
  * Modelo al que se pasa un pedido con retención cero cuando el elegido por
- * la empresa no tiene ningún endpoint ZDR en OpenRouter (p. ej.
- * google/gemini-2.5-flash, el de visión por defecto que lee los
- * comprobantes). Acepta texto, imágenes y PDF; ZDR en Amazon Bedrock y Google
+ * la empresa no tiene ningún endpoint ZDR en OpenRouter (p. ej. el de
+ * visión por defecto que lee los comprobantes). Acepta texto, imágenes y PDF; ZDR en Amazon Bedrock y Google
  * Vertex (probado en vivo el 26-nov-2026).
  */
 export const ZDR_FALLBACK_MODEL = "anthropic/claude-sonnet-4.5";
@@ -321,7 +327,7 @@ const TRANSCRIBE_MAX_ATTEMPTS = 3;
 /** Dos «no hay voz» ya son una respuesta: el audio no tiene habla. */
 const TRANSCRIBE_MAX_EMPTY_ANSWERS = 2;
 export const TRANSCRIPTION_TIMEOUT_MS = 90_000;
-export const DEFAULT_MAX_TOKENS_TRANSCRIPTION = 2048;
+export const DEFAULT_MAX_TOKENS_TRANSCRIPTION = 4096;
 /** Tope de la transcripción (mismo que el texto libre del composer). */
 const TRANSCRIPTION_MAX_CHARS = 4096;
 const EMPTY_SENTINEL = TRANSCRIPTION_EMPTY_SENTINEL;
@@ -472,7 +478,8 @@ export type DescribeImageResult =
 
 const DESCRIBE_MAX_ATTEMPTS = 2;
 export const DESCRIBE_TIMEOUT_MS = 60_000;
-export const DEFAULT_MAX_TOKENS_DESCRIBE = 256;
+/** Con lugar para el razonamiento obligatorio de Gemini 3 (256 cortaba la oración). */
+export const DEFAULT_MAX_TOKENS_DESCRIBE = 1024;
 /** Una línea: lo que entra al contexto del agente, no un informe. */
 const DESCRIBE_MAX_CHARS = 400;
 
@@ -513,6 +520,7 @@ export async function describeImage(
       content: opts?.sticker ? STICKER_PROMPT : [
         "Describís en UNA sola oración corta, en español rioplatense, qué es la imagen que un cliente le mandó por WhatsApp a un negocio.",
         "Decí el TIPO de imagen y para qué parece servir. Ejemplos: «un comprobante de transferencia bancaria», «la captura de la ficha de una propiedad del sitio», «una foto de un documento de identidad», «una selfie».",
+        "Si es un documento de identidad, licencia o tarjeta, decí de qué LADO es: el frente lleva la foto de la persona; el dorso, la huella, el domicilio o las líneas de código de máquina (las que empiezan con «ID» y llevan «<<<»). Ejemplos: «la foto del frente de un DNI argentino», «la foto del dorso de un DNI argentino». Si muestra los dos lados, decilo.",
         "PROHIBIDO copiar datos sensibles aunque se lean con claridad: nunca escribas números de CBU, CVU, alias, número de cuenta, tarjeta, importes, nombres de titulares, DNI ni códigos de operación.",
         "Sin comillas, sin preámbulo, sin markdown. Si la imagen no se entiende, devolvé exactamente " + EMPTY_SENTINEL + ".",
       ].join(" "),
@@ -733,7 +741,7 @@ export type ReadDocumentResult =
 
 const READ_DOCUMENT_MAX_ATTEMPTS = 2;
 export const READ_DOCUMENT_TIMEOUT_MS = 90_000;
-export const DEFAULT_MAX_TOKENS_READ_DOCUMENT = 400;
+export const DEFAULT_MAX_TOKENS_READ_DOCUMENT = 1500;
 /** Lo que entra al contexto del agente: un resumen, no el documento. */
 const READ_DOCUMENT_MAX_CHARS = 700;
 
@@ -829,7 +837,7 @@ export type ReadVideoResult =
 const READ_VIDEO_MAX_ATTEMPTS = 2;
 /** Un video tarda bastante más que una foto en procesarse del lado del modelo. */
 export const READ_VIDEO_TIMEOUT_MS = 120_000;
-export const DEFAULT_MAX_TOKENS_READ_VIDEO = 400;
+export const DEFAULT_MAX_TOKENS_READ_VIDEO = 1500;
 /** Lo que entra al contexto del agente: un resumen, no el video. */
 const READ_VIDEO_MAX_CHARS = 700;
 

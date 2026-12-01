@@ -1,3 +1,4 @@
+import { DEFAULT_TRANSCRIPTION_MODEL, DEFAULT_VISION_MODEL } from "@/lib/ai";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SQL } from "drizzle-orm";
 
@@ -134,9 +135,9 @@ describe("config de IA por empresa (US3)", () => {
       model: "openai/gpt-5",
       judgeModel: "z/juez",
       // 015: el modelo de transcripción cae al default (nunca al del agente).
-      transcriptionModel: "google/gemini-2.5-flash",
+      transcriptionModel: DEFAULT_TRANSCRIPTION_MODEL,
       // 022: el de visión también (aparte, elegible por empresa).
-      visionModel: "google/gemini-2.5-flash",
+      visionModel: DEFAULT_VISION_MODEL,
       // Sin Google Calendar ni Sheets: solo `data_collection: deny`.
       zeroRetention: false,
     });

@@ -22,7 +22,8 @@ import {
 export const RECEIPT_EXTRACT_MARKER = "[COMPROBANTE_PLANILLA]";
 
 export const RECEIPT_EXTRACT_TIMEOUT_MS = 60_000;
-const MAX_TOKENS = 900;
+/** Con lugar para el razonamiento obligatorio de los Gemini 3 (1-dic-2026). */
+const MAX_TOKENS = 2048;
 /** Conocimiento del negocio que acompaña la lectura (las indicaciones). */
 export const RECEIPT_KB_MAX_CHARS = 12_000;
 
@@ -179,7 +180,9 @@ export async function confirmPaymentReceipt(
       { role: "system", content: system },
       { role: "user", content: filePart },
     ],
-    { model, maxTokens: 50, timeoutMs: opts?.timeoutMs ?? RECEIPT_CONFIRM_TIMEOUT_MS }
+    // Un «sí/no» en JSON, pero el modelo de visión razona antes: con 50 tokens
+    // se cortaba siempre.
+    { model, maxTokens: 1024, timeoutMs: opts?.timeoutMs ?? RECEIPT_CONFIRM_TIMEOUT_MS }
   );
   if (!result.ok) {
     return {

@@ -1,3 +1,4 @@
+import { DEFAULT_TRANSCRIPTION_MODEL, DEFAULT_VISION_MODEL } from "@/lib/ai";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 /**
@@ -91,9 +92,9 @@ describe("GET /api/settings/ai", () => {
     expect(body.defaults).toEqual({
       model: DEFAULT_AGENT_MODEL,
       judgeModel: DEFAULT_JUDGE_MODEL,
-      transcriptionModel: "google/gemini-2.5-flash",
+      transcriptionModel: DEFAULT_TRANSCRIPTION_MODEL,
       // 022: modelo de visión aparte (Entrenador + imágenes de clientes).
-      visionModel: "google/gemini-2.5-flash",
+      visionModel: DEFAULT_VISION_MODEL,
     });
   });
 

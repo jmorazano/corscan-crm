@@ -54,6 +54,16 @@ describe("describeImage", () => {
     }
   });
 
+  it("en documentos de identidad pide el LADO (Distrito: el dorso salía como «frente»)", async () => {
+    const fetchMock = vi.fn().mockResolvedValueOnce(ok("la foto del dorso de un DNI argentino"));
+    vi.stubGlobal("fetch", fetchMock);
+    await describeImage(config, image);
+    const body = JSON.parse(fetchMock.mock.calls[0]![1].body as string);
+    const system = body.messages.find((m: { role: string }) => m.role === "system").content;
+    expect(system).toContain("de qué LADO es");
+    expect(system).toContain("dorso");
+  });
+
   it("sin transcriptionModel usa el default multimodal de producto", async () => {
     const fetchMock = vi.fn().mockResolvedValueOnce(ok("una foto"));
     vi.stubGlobal("fetch", fetchMock);
