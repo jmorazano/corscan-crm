@@ -41,9 +41,13 @@ JSON inválido; «[E2E_SEG_PRECIO]» → el texto trae un importe.
   (sin margen antes del cierre) → `no_slot`.
 - **I (AC7)**: mensajes corridos al día anterior 21:29/21:30 → a las 08:59
   no sale; a las 09:01 sale el 1.
-- **J (respaldos)**: JSON roto con perfil «🌸🌸» → texto de respaldo con
-  «¡Hola!» y `source = fallback`; importe en el texto → respaldo sin `$`;
+- **J (respaldos)**: JSON roto → NO sale nada (desde el 1-dic-2026):
+  registro `skipped`/`draft_failed` y línea «El seguimiento 1 no se mandó:
+  la IA no lo pudo redactar…»; importe en el texto → respaldo sin `$`;
   `none` del modelo → omitido con línea «La IA decidió no mandar…».
+- **N (Claude)**: el ai-mock CONTINÚA un pedido que termina en un mensaje
+  del agente, como Claude; el recordatorio sale igual con `source = agent`
+  porque el pedido cierra con `FOLLOW_UP_NUDGE` (rol usuario).
 - **K (AC14)**: `failSends: 3` → `failed` + línea «El seguimiento 1 no salió:
   Meta no está disponible ahora»; sin reintento ni 2.
 - **L (AC12)**: interruptor apagado → la respuesta del agente no lleva marca
@@ -63,3 +67,10 @@ pasadas las 24 h no es candidata; corregido el guion, sin cambios de
 código). UI verificada en el Browser pane a 1400 px: el interruptor prende y
 apaga, el resumen muestra enviados/omitidos/sin marca, y el hilo muestra las
 etiquetas y la línea del filtro.
+
+## Re-verificación (1-dic-2026, fix seguimiento con Claude)
+
+Guion propio contra el server del worktree + mocks (org
+`org_m9651yzzrnaw62lwo4lm`): A recordatorio de la IA con el mock que imita
+a Claude, B JSON roto → `draft_failed` + línea en el hilo, C importe →
+respaldo sin `$`, segundo barrido sin duplicar: 8/8 verdes.
