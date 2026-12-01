@@ -36,6 +36,7 @@ import { friendlyDeliveryError } from "@/lib/meta-errors";
 import { cardPhoneDigits, contactCardText, type SharedContact } from "@/lib/contact-card";
 import { forwardabilityOfDto } from "@/lib/forward";
 import { cn } from "@/lib/utils";
+import { clockTime, dayKey, dayLabel, fullTimestamp } from "@/lib/thread-dates";
 import { useLongPress } from "@/components/gestures";
 import { ActionSheet } from "@/components/ui/action-sheet";
 import { Dialog } from "@/components/ui/dialog";
@@ -68,21 +69,13 @@ function StatusTicks({
   );
 }
 
-function dayLabel(iso: string): string {
-  const d = new Date(iso);
-  const today = new Date();
-  const yesterday = new Date(today.getTime() - 86400000);
-  if (d.toDateString() === today.toDateString()) return "Hoy";
-  if (d.toDateString() === yesterday.toDateString()) return "Ayer";
-  return d.toLocaleDateString("es-MX", { day: "numeric", month: "long" });
-}
-
-function bubbleTime(iso: string): string {
-  return new Date(iso).toLocaleTimeString("es-MX", {
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false,
-  });
+/** La hora de una burbuja o una línea, con la fecha completa al pasar el mouse. */
+function TimeStamp({ iso, className }: { iso: string; className?: string }) {
+  return (
+    <time dateTime={iso} title={fullTimestamp(iso)} className={className}>
+      {clockTime(iso)}
+    </time>
+  );
 }
 
 /** Copia con el portapapeles moderno o, si no está (contexto inseguro), con `execCommand`. */
@@ -117,6 +110,26 @@ const NEAR_BOTTOM_PX = 80;
 type ThreadItem =
   | { kind: "message"; id: string; createdAt: string; message: MessageDto }
   | { kind: "event"; id: string; createdAt: string; event: ConversationEventDto };
+
+type ThreadDay = { key: string; createdAt: string; items: ThreadItem[] };
+
+/** Tramos consecutivos del mismo día local (cada uno con su separador pegajoso). */
+function groupByDay(items: ThreadItem[]): ThreadDay[] {
+  const days: ThreadDay[] = [];
+  let current: ThreadDay | null = null;
+  let currentKey = "";
+  for (const item of items) {
+    const k = dayKey(item.createdAt);
+    if (!current || k !== currentKey) {
+      currentKey = k;
+      // El id del primer elemento desempata si el mismo día aparece dos veces.
+      current = { key: `${k}:${item.id}`, createdAt: item.createdAt, items: [] };
+      days.push(current);
+    }
+    current.items.push(item);
+  }
+  return days;
+}
 
 /**
  * 031: mensajes y líneas de evento en un solo hilo, por hora. Los mensajes
@@ -281,36 +294,34 @@ export function MessageThread({
         data-testid="message-thread"
         className="flex flex-1 flex-col gap-[3px] overflow-y-auto overscroll-y-contain bg-chat px-3 py-4 md:px-[6%] md:py-5"
       >
-        {items.map((item, i) => {
-          const prev = items[i - 1];
-          const newDay =
-            !prev ||
-            new Date(prev.createdAt).toDateString() !==
-              new Date(item.createdAt).toDateString();
-          const dayChip = newDay && (
-            <div className="my-3 flex justify-center">
-              <span className="rounded-full border bg-background px-3 py-1 text-[11.5px] font-semibold text-text-2 shadow-sm">
-                {dayLabel(item.createdAt)}
+        {groupByDay(items).map((day) => (
+          // Un bloque por día: el separador queda pegado arriba mientras se
+          // recorre ese día y el del día siguiente lo empuja (como WhatsApp).
+          <section key={day.key} className="flex flex-col gap-[3px]" data-testid="thread-day">
+            <div className="pointer-events-none sticky top-0 z-10 my-3 flex justify-center">
+              <span
+                data-testid="thread-day-label"
+                className="pointer-events-auto rounded-full border bg-background px-3 py-1 text-[11.5px] font-semibold text-text-2 shadow-sm"
+              >
+                {dayLabel(day.createdAt)}
               </span>
             </div>
-          );
+            {day.items.map((item, i) => {
+          const prev = day.items[i - 1];
           if (item.kind === "event") {
             return (
               <div key={item.id}>
-                {dayChip}
                 <ThreadEvent event={item.event} />
               </div>
             );
           }
           const m = item.message;
           const grouped =
-            !newDay &&
             prev !== undefined &&
             prev.kind === "message" &&
             prev.message.direction === m.direction;
           return (
             <div key={m.id}>
-              {dayChip}
               <Bubble
                 message={m}
                 kind={kind}
@@ -332,7 +343,9 @@ export function MessageThread({
               />
             </div>
           );
-        })}
+            })}
+          </section>
+        ))}
         {thinkingLabel && (
           <div className="mt-2.5 flex justify-start" data-testid="trainer-thinking">
             <div className="flex items-center gap-2 rounded-lg rounded-tl-[5px] bg-background px-3 py-2 text-sm text-text-3 shadow-sm">
@@ -457,9 +470,9 @@ function untilLabel(iso: string): string {
   const d = new Date(iso);
   const today = new Date();
   const tomorrow = new Date(today.getTime() + 86400000);
-  if (d.toDateString() === today.toDateString()) return bubbleTime(iso);
-  if (d.toDateString() === tomorrow.toDateString()) return `${bubbleTime(iso)} de mañana`;
-  return `${bubbleTime(iso)} del ${d.toLocaleDateString("es-MX", { day: "numeric", month: "short" })}`;
+  if (d.toDateString() === today.toDateString()) return clockTime(iso);
+  if (d.toDateString() === tomorrow.toDateString()) return `${clockTime(iso)} de mañana`;
+  return `${clockTime(iso)} del ${d.toLocaleDateString("es-MX", { day: "numeric", month: "short" })}`;
 }
 
 const EVENT_TONE: Record<EventTone, string> = {
@@ -510,7 +523,7 @@ function ThreadEvent({ event }: { event: ConversationEventDto }) {
           <Icon className="mt-[1px] h-3.5 w-3.5 shrink-0" strokeWidth={1.8} aria-hidden />
           <span>
             {text}
-            <span className="ml-1 whitespace-nowrap opacity-70">· {bubbleTime(event.createdAt)}</span>
+            <span className="ml-1 whitespace-nowrap opacity-70">· <TimeStamp iso={event.createdAt} /></span>
           </span>
         </p>
         {pending && (
@@ -1266,7 +1279,7 @@ function Bubble({
           className="rounded-full bg-background/70 px-2.5 py-0.5 text-[11.5px] text-text-3 shadow-sm"
         >
           Reaccionó {m.text ?? "❤️"} a {m.details?.reactionTo ? `«${m.details.reactionTo}»` : "un mensaje"} ·{" "}
-          {bubbleTime(m.createdAt)}
+          <TimeStamp iso={m.createdAt} />
         </span>
       </div>
     );
@@ -1397,7 +1410,7 @@ function Bubble({
               {m.sentByName} ·
             </span>
           )}
-          <span className="text-[10.5px] text-text-4">{bubbleTime(m.createdAt)}</span>
+          <TimeStamp iso={m.createdAt} className="text-[10.5px] text-text-4" />
           {out && wa && <StatusTicks status={m.status} error={m.error} />}
         </span>
         <InstagramExtras message={m} />
