@@ -191,3 +191,34 @@ export function buildTemplateStatusPayload(input: {
     ],
   };
 }
+
+/** Evento `template_category_update` (Meta recategorizó una plantilla). */
+export function buildTemplateCategoryPayload(input: {
+  wabaId: string;
+  name: string;
+  language: string;
+  templateId?: string;
+  previousCategory: string;
+  newCategory: string;
+}) {
+  return {
+    object: "whatsapp_business_account",
+    entry: [
+      {
+        id: input.wabaId,
+        changes: [
+          {
+            field: "template_category_update",
+            value: {
+              message_template_id: input.templateId ?? `tplmock_${nextN()}`,
+              message_template_name: input.name,
+              message_template_language: input.language,
+              previous_category: input.previousCategory,
+              new_category: input.newCategory,
+            },
+          },
+        ],
+      },
+    ],
+  };
+}

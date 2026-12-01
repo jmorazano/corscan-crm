@@ -116,6 +116,10 @@ export type WebhookValue = {
   message_template_language?: string;
   message_template_id?: number | string;
   reason?: string | null;
+  // template_category_update (fix dic-2026)
+  previous_category?: string;
+  new_category?: string;
+  correct_category?: string;
 };
 
 export type WebhookChange = { field?: string; value?: WebhookValue };

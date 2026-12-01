@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Check, Copy, KeyRound, Trash2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { categoryLabel } from "@/lib/template-category";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -377,7 +378,7 @@ export function ApiSettingsClient({ baseUrl }: { baseUrl: string }) {
                         <p className="font-medium">
                           <code>{t.name}</code>{" "}
                           <span className="text-xs text-muted-foreground">
-                            {t.language} · {t.category}
+                            {t.language} · {categoryLabel(t.category)}
                           </span>
                         </p>
                         <CopyButton text={curl} label="Copiar curl" />

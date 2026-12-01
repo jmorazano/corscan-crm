@@ -88,6 +88,10 @@ export type TemplateDto = {
   name: string;
   language: string;
   category: string;
+  /** Categoría anterior si Meta la recategorizó; null si no la cambió. */
+  previousCategory: string | null;
+  /** Aviso para el propietario cuando Meta cambió la categoría. */
+  categoryNotice: string | null;
   body: string;
   status: "draft" | "pending" | "approved" | "rejected";
   rejectionReason: string | null;

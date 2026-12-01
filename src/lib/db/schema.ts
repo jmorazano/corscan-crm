@@ -849,6 +849,13 @@ export const template = pgTable(
     name: text("name").notNull(),
     language: text("language").notNull(),
     category: text("category").notNull(),
+    /**
+     * Categoría ANTERIOR cuando Meta recategorizó la plantilla (p. ej.
+     * UTILITY → MARKETING). NULL = Meta no la cambió. La llenan el sync y el
+     * webhook `template_category_update` (`categoryPatch` en
+     * `src/lib/template-category.ts`).
+     */
+    previousCategory: text("previous_category"),
     body: text("body").notNull(),
     status: text("status", {
       enum: ["draft", "pending", "approved", "rejected"],

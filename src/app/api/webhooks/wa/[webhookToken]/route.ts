@@ -11,7 +11,10 @@ import {
   processHistoryValue,
   processStateSyncValue,
 } from "@/server/inbox/history";
-import { processTemplateStatusValue } from "@/server/whatsapp/template-events";
+import {
+  processTemplateCategoryValue,
+  processTemplateStatusValue,
+} from "@/server/whatsapp/template-events";
 import { describeWebhookPayload } from "@/lib/webhook-trace";
 
 /**
@@ -99,6 +102,8 @@ async function processPayload(payload: WebhookPayload): Promise<void> {
           await processMessagesValue(change.value);
         } else if (change.field === "message_template_status_update") {
           await processTemplateStatusValue(entry.id ?? null, change.value);
+        } else if (change.field === "template_category_update") {
+          await processTemplateCategoryValue(entry.id ?? null, change.value);
         } else if (change.field === "history") {
           // 017: historial del celular (coexistence) — camino propio.
           await processHistoryValue(change.value);

@@ -91,6 +91,7 @@ export async function GET(req: Request, ctx: Params) {
         name: t.name,
         language: t.language,
         category: t.category,
+        ...(t.previousCategory ? { previous_category: t.previousCategory } : {}),
         status: t.status,
         components: [{ type: "BODY", text: t.body }],
       })),

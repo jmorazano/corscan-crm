@@ -85,6 +85,7 @@ import {
   sameBindings,
   templateEditability,
 } from "@/lib/template-edit";
+import { categoryNotice, categoryPatch } from "@/lib/template-category";
 
 type TemplateRow = typeof schema.template.$inferSelect;
 
@@ -98,6 +99,9 @@ export function serializeTemplate(
     name: t.name,
     language: t.language,
     category: t.category,
+    // Fix dic-2026: categoría anterior si Meta la recategorizó + el aviso.
+    previousCategory: t.previousCategory ?? null,
+    categoryNotice: categoryNotice(t.category, t.previousCategory ?? null),
     body: t.body,
     status: t.status,
     rejectionReason: t.rejectionReason,
@@ -551,6 +555,8 @@ export async function editTemplate(
       .update(schema.template)
       .set({
         category: input.category,
+        // Si la cambió el propietario (no aprobada), deja de ser «la cambió Meta».
+        ...(input.category !== template.category ? { previousCategory: null } : {}),
         body: input.body,
         variableBindings: bindings,
         status,
@@ -739,19 +745,59 @@ function mapMetaStatus(
  * modo agencia: los webhooks de plantillas NO siguen el override de callback,
  * así que el pull es la vía universal (DV-VC-04/DV-VC-15).
  */
+type RemoteTemplate = {
+  id?: string;
+  name?: string;
+  language?: string;
+  status?: string;
+  category?: string;
+  previous_category?: string;
+  rejected_reason?: string;
+};
+
+/** Campos que se piden: `previous_category` NO viene por defecto. */
+const SYNC_FIELDS =
+  "id,name,language,status,category,previous_category,rejected_reason";
+/** Tope de páginas (100 por página): una WABA real no tiene miles. */
+const SYNC_MAX_PAGES = 10;
+
+async function listRemoteTemplates(
+  wabaId: string,
+  token: string
+): Promise<RemoteTemplate[]> {
+  const all: RemoteTemplate[] = [];
+  let after: string | null = null;
+  for (let page = 0; page < SYNC_MAX_PAGES; page += 1) {
+    const qs = new URLSearchParams({ fields: SYNC_FIELDS, limit: "100" });
+    if (after) qs.set("after", after);
+    const data: {
+      data?: RemoteTemplate[];
+      paging?: { cursors?: { after?: string }; next?: string };
+    } = await graphRequest(`${wabaId}/message_templates?${qs.toString()}`, {
+      token,
+    });
+    all.push(...(data.data ?? []));
+    const next = data.paging?.next ? data.paging.cursors?.after : undefined;
+    if (!next) break;
+    after = next;
+  }
+  return all;
+}
+
+/**
+ * Trae de Meta el estado Y la categoría de cada plantilla. La categoría
+ * importa: Meta recategoriza sola (UTILITY → MARKETING) y desde entonces la
+ * cobra y la limita como marketing (fix dic-2026).
+ */
 export async function syncTemplates(organizationId: string): Promise<number> {
   const creds = await getCredentialsByOrg(organizationId);
   if (!creds) {
     throw new TemplateError("not_connected", "Conecta tu número de WhatsApp primero");
   }
 
-  let data: {
-    data?: { id?: string; name?: string; language?: string; status?: string; quality_score?: unknown; rejected_reason?: string }[];
-  };
+  let remotes: RemoteTemplate[];
   try {
-    data = await graphRequest(`${creds.wabaId}/message_templates`, {
-      token: creds.token,
-    });
+    remotes = await listRemoteTemplates(creds.wabaId, creds.token);
   } catch (err) {
     if (err instanceof MetaApiError) {
       if (err.isAuthError) {
@@ -770,20 +816,27 @@ export async function syncTemplates(organizationId: string): Promise<number> {
     .where(scoped(schema.template.organizationId, organizationId));
 
   let updated = 0;
-  for (const remote of data.data ?? []) {
-    const status = mapMetaStatus(remote.status);
-    if (!status) continue;
+  for (const remote of remotes) {
     const match = local.find(
       (t) =>
         (remote.id && t.waTemplateId === remote.id) ||
         (t.name === remote.name && t.language === remote.language)
     );
-    if (!match || match.status === status) continue;
+    if (!match) continue;
+    const status = mapMetaStatus(remote.status);
+    const statusChanged = status !== null && match.status !== status;
+    const category = categoryPatch(match, remote);
+    if (!statusChanged && !category) continue;
     await db
       .update(schema.template)
       .set({
-        status,
-        rejectionReason: remote.rejected_reason ?? null,
+        ...(statusChanged
+          ? {
+              status,
+              rejectionReason: remote.rejected_reason ?? null,
+            }
+          : {}),
+        ...(category ?? {}),
         waTemplateId: match.waTemplateId ?? remote.id ?? null,
         updatedAt: new Date(),
       })
@@ -791,6 +844,99 @@ export async function syncTemplates(organizationId: string): Promise<number> {
     updated += 1;
   }
   return updated;
+}
+
+/**
+ * Evento webhook `template_category_update`: Meta cambió la categoría de una
+ * plantilla. Solo se aplica el cambio HECHO (`new_category`); el aviso
+ * anticipado (`correct_category`) no toca nada. Mismo ruteo multi-tenant que
+ * el de estado.
+ */
+export async function applyTemplateCategoryEvent(
+  wabaId: string | null,
+  value: WebhookValue
+): Promise<void> {
+  if (!wabaId) return;
+  const name = value.message_template_name;
+  const language = value.message_template_language;
+  if (!name || !language || !value.new_category) return;
+  const credsList = await getCredentialsListByWabaId(wabaId);
+  if (credsList.length === 0) return;
+  const waTemplateId =
+    value.message_template_id != null ? String(value.message_template_id) : null;
+
+  const db = getDb();
+  for (const creds of credsList) {
+    const rows = await db
+      .select()
+      .from(schema.template)
+      .where(
+        and(
+          eq(schema.template.organizationId, creds.organizationId),
+          eq(schema.template.name, name),
+          eq(schema.template.language, language)
+        )
+      );
+    for (const row of rows) {
+      // Plantilla recreada con otro id: el evento no es suyo.
+      if (waTemplateId && row.waTemplateId && row.waTemplateId !== waTemplateId) {
+        continue;
+      }
+      const patch = categoryPatch(row, {
+        category: value.new_category,
+        previous_category: value.previous_category,
+      });
+      if (!patch) continue;
+      await db
+        .update(schema.template)
+        .set({ ...patch, updatedAt: new Date() })
+        .where(eq(schema.template.id, row.id));
+    }
+  }
+}
+
+/** Barrido periódico: sin webhook suscripto, la categoría igual se entera. */
+const TEMPLATE_SYNC_TICKER_MS = 6 * 60 * 60 * 1000;
+const TEMPLATE_SYNC_FIRST_RUN_MS = 2 * 60 * 1000;
+
+declare global {
+  var __voceroTemplateSyncTicker: ReturnType<typeof setInterval> | undefined;
+}
+
+export async function syncAllTemplates(): Promise<void> {
+  const db = getDb();
+  const orgs = await db
+    .selectDistinct({ organizationId: schema.template.organizationId })
+    .from(schema.template)
+    .innerJoin(
+      schema.metaCredentials,
+      eq(schema.metaCredentials.organizationId, schema.template.organizationId)
+    )
+    .where(eq(schema.metaCredentials.status, "connected"));
+  for (const { organizationId } of orgs) {
+    try {
+      await syncTemplates(organizationId);
+    } catch (err) {
+      console.warn(
+        `[plantillas] no se pudo sincronizar ${organizationId}:`,
+        err instanceof Error ? err.message : err
+      );
+    }
+  }
+}
+
+export function startTemplateSyncTicker(): void {
+  if (globalThis.__voceroTemplateSyncTicker) return;
+  const run = () =>
+    void syncAllTemplates().catch((err) =>
+      console.warn(
+        "[plantillas] barrido falló:",
+        err instanceof Error ? err.message : err
+      )
+    );
+  globalThis.__voceroTemplateSyncTicker = setInterval(run, TEMPLATE_SYNC_TICKER_MS);
+  globalThis.__voceroTemplateSyncTicker.unref?.();
+  setTimeout(run, TEMPLATE_SYNC_FIRST_RUN_MS).unref?.();
 }
 
 /**

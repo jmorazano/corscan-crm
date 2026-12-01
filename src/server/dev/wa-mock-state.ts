@@ -34,6 +34,8 @@ export type MockTemplate = {
   name: string;
   language: string;
   category: string;
+  /** Categoría anterior si «Meta» la recategorizó (perilla template-category). */
+  previousCategory?: string;
   status: "PENDING" | "APPROVED" | "REJECTED";
   body: string;
   /** Components crudos del alta (008): el guion E2E verifica el HEADER. */

@@ -20,6 +20,7 @@ import {
   VARIABLE_ORIGINS,
   type VariableOrigin,
 } from "@/lib/template-body";
+import { categoryLabel } from "@/lib/template-category";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -86,9 +87,9 @@ export function TemplatesClient() {
       <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between md:gap-4">
         <p className="max-w-3xl text-sm text-muted-foreground">
           Las plantillas permiten reabrir conversaciones con la ventana de 24 h
-          cerrada. Meta las aprueba en horas o días; el estado se actualiza por
-          webhook y con el botón Sincronizar (imprescindible en modo agencia,
-          donde los eventos de plantillas no llegan al webhook de la instancia).
+          cerrada. Meta las aprueba en horas o días y puede cambiarles la
+          categoría después. El estado y la categoría se actualizan por
+          webhook, solos cada 6 horas y con el botón Sincronizar.
         </p>
         <Button
           variant="outline"
@@ -252,7 +253,9 @@ function TemplateRow({
             {t.name}{" "}
             <span className="text-muted-foreground">({t.language})</span>
           </p>
-          <Badge variant="secondary">{t.category}</Badge>
+          <Badge variant={t.categoryNotice ? "warning" : "secondary"}>
+            {categoryLabel(t.category)}
+          </Badge>
           <Badge variant={STATUS_BADGE[t.status].variant}>
             {STATUS_BADGE[t.status].label}
           </Badge>
@@ -260,6 +263,14 @@ function TemplateRow({
         <p className="whitespace-pre-wrap break-words text-sm text-muted-foreground">
           {t.body}
         </p>
+        {t.categoryNotice && (
+          <p
+            className="rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-xs text-warning"
+            data-testid="category-notice"
+          >
+            {t.categoryNotice}
+          </p>
+        )}
         {t.status === "rejected" && t.rejectionReason && (
           <p className="text-xs text-destructive">
             Razón del rechazo: {t.rejectionReason}

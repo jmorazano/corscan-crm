@@ -1,5 +1,8 @@
 import type { WebhookValue } from "@/server/inbox/webhook";
-import { applyTemplateStatusEvent } from "@/server/whatsapp/templates";
+import {
+  applyTemplateCategoryEvent,
+  applyTemplateStatusEvent,
+} from "@/server/whatsapp/templates";
 
 /**
  * Evento `message_template_status_update` (llega a nivel WABA: se enruta por
@@ -10,4 +13,12 @@ export async function processTemplateStatusValue(
   value: WebhookValue
 ): Promise<void> {
   await applyTemplateStatusEvent(wabaId, value);
+}
+
+/** Evento `template_category_update` (Meta recategorizó una plantilla). */
+export async function processTemplateCategoryValue(
+  wabaId: string | null,
+  value: WebhookValue
+): Promise<void> {
+  await applyTemplateCategoryEvent(wabaId, value);
 }

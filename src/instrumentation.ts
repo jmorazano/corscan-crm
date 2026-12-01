@@ -47,5 +47,9 @@ export async function register(): Promise<void> {
     // más de 15 min sin leer; de a una y espaciadas).
     const { startIcalTicker } = await import("./server/ical/sync");
     startIcalTicker();
+    // Categoría de las plantillas: Meta las recategoriza sola (UTILITY →
+    // MARKETING) y el CRM debe verlo aunque el webhook no esté suscripto.
+    const { startTemplateSyncTicker } = await import("./server/whatsapp/templates");
+    startTemplateSyncTicker();
   }
 }
