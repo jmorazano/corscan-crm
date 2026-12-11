@@ -15,7 +15,9 @@ import {
   findOpenVariableAtCursor,
   MAX_TEMPLATE_VARIABLES,
   originByKey,
-  sampleValuesFor,
+  previewValuesFor,
+  promotionalExamples,
+  resolveExamples,
   validateBodyVariables,
   VARIABLE_ORIGINS,
   type VariableOrigin,
@@ -312,7 +314,9 @@ function TemplateRow({
         body={t.body}
         headerImageUrl={t.headerImageUrl}
         variableValues={
-          t.variableBindings ? sampleValuesFor(t.variableBindings) : undefined
+          t.variableBindings
+            ? previewValuesFor(t.variableBindings, t.variableExamples)
+            : undefined
         }
         compact
       />
@@ -359,6 +363,13 @@ function TemplateEditor({
   const [bindings, setBindings] = useState<string[]>(
     template?.variableBindings ?? []
   );
+  // Fix dic-2026: ejemplo de cada variable, el que lee Meta para decidir la
+  // categoría. Las creadas antes del fix arrancan vacías: hay que cargarlos.
+  const [examples, setExamples] = useState<string[]>(() =>
+    (template?.variableBindings ?? []).map(
+      (b, i) => (b === "free_text" ? template?.variableExamples?.[i] ?? "" : "")
+    )
+  );
   const fileInput = useRef<HTMLInputElement>(null);
   const existingImage = template?.headerImageUrl ?? null;
   const categoryLocked = template?.edit.categoryLocked ?? false;
@@ -388,11 +399,34 @@ function TemplateEditor({
       }
       return next;
     });
+    setExamples((prev) => {
+      if (prev.length === varCount) return prev;
+      const next = prev.slice(0, varCount);
+      while (next.length < varCount) next.push("");
+      return next;
+    });
   }, [varCount]);
 
   const previewValues = useMemo(
-    () => (varCount > 0 ? sampleValuesFor(bindings) : undefined),
-    [bindings, varCount]
+    () => (varCount > 0 ? previewValuesFor(bindings, examples) : undefined),
+    [bindings, examples, varCount]
+  );
+  // Solo cuentan los ejemplos de texto libre: los automáticos usan la
+  // muestra del catálogo (su campo no se muestra).
+  const examplesToSend = useMemo(
+    () => bindings.map((b, i) => (b === "free_text" ? examples[i] ?? "" : "")),
+    [bindings, examples]
+  );
+  const examplesCheck = useMemo(
+    () => (varCount > 0 ? resolveExamples(bindings, examplesToSend) : null),
+    [bindings, examplesToSend, varCount]
+  );
+  const promoExamples = useMemo(
+    () =>
+      category === "UTILITY"
+        ? promotionalExamples(examplesToSend).map((i) => i + 1)
+        : [],
+    [category, examplesToSend]
   );
 
   const headerMode: "keep" | "remove" | "replace" = headerImage
@@ -439,7 +473,10 @@ function TemplateEditor({
     const form = new FormData();
     form.set("category", category);
     form.set("body", body);
-    if (varCount > 0) form.set("variables", JSON.stringify(bindings));
+    if (varCount > 0) {
+      form.set("variables", JSON.stringify(bindings));
+      form.set("examples", JSON.stringify(examplesToSend));
+    }
     if (editing) {
       form.set("headerMode", headerMode);
       if (headerImage) form.set("headerImage", headerImage);
@@ -471,6 +508,7 @@ function TemplateEditor({
     }
     setName("");
     setBody("");
+    setExamples([]);
     setHeaderImage(null);
     if (fileInput.current) fileInput.current.value = "";
     onSaved();
@@ -569,19 +607,23 @@ function TemplateEditor({
                 <Label>Origen de cada variable</Label>
                 <div className="space-y-1.5">
                   {bindings.map((binding, i) => (
-                    // 012: en móvil la descripción del origen baja a su propia línea.
-                    <div key={i} className="flex flex-wrap items-center gap-2 md:flex-nowrap">
+                    <div key={i} className="space-y-1.5">
+                    {/* 012: en móvil la descripción del origen baja a su propia línea. */}
+                    <div className="flex flex-wrap items-center gap-2 md:flex-nowrap">
                       <code className="shrink-0 rounded bg-brand/15 px-1.5 py-0.5 font-mono text-xs text-brand-text">
                         {`{{${i + 1}}}`}
                       </code>
                       <select
                         aria-label={`Origen de la variable ${i + 1}`}
                         value={binding}
-                        onChange={(e) =>
+                        onChange={(e) => {
                           setBindings((prev) =>
                             prev.map((b, j) => (j === i ? e.target.value : b))
-                          )
-                        }
+                          );
+                          setExamples((prev) =>
+                            prev.map((x, j) => (j === i ? "" : x))
+                          );
+                        }}
                         className="flex h-10 min-w-0 max-w-xs flex-1 rounded-md border border-input bg-card px-2 text-sm md:h-8 md:w-full md:flex-initial"
                       >
                         {VARIABLE_ORIGINS.map((o) => (
@@ -594,12 +636,45 @@ function TemplateEditor({
                         {originByKey(binding)?.description}
                       </span>
                     </div>
+                    {binding === "free_text" && (
+                      <Input
+                        aria-label={`Ejemplo real de la variable ${i + 1}`}
+                        placeholder={`Ejemplo real de {{${i + 1}}} (p. ej. $45.000, un enlace o una fecha)`}
+                        value={examples[i] ?? ""}
+                        maxLength={200}
+                        onChange={(e) =>
+                          setExamples((prev) =>
+                            prev.map((x, j) => (j === i ? e.target.value : x))
+                          )
+                        }
+                        className={cn(
+                          "md:ml-10 md:w-[calc(100%-2.5rem)]",
+                          promoExamples.includes(i + 1) && "border-warning"
+                        )}
+                      />
+                    )}
+                    </div>
                   ))}
                 </div>
                 <p className="text-xs text-text-3">
                   Los orígenes automáticos se completan solos al enviar; el
                   texto libre se pide al crear la campaña o al enviar 1:1.
+                  Meta revisa el mensaje con los ejemplos y con eso decide
+                  si es Utilidad o Marketing: poné un valor real del aviso,
+                  nunca algo promocional.
                 </p>
+                {examplesCheck && !examplesCheck.ok && (
+                  <p className="text-xs text-text-3" data-testid="examples-missing">
+                    {examplesCheck.error}.
+                  </p>
+                )}
+                {promoExamples.length > 0 && (
+                  <p className="text-xs text-warning" data-testid="examples-promo">
+                    El ejemplo de{" "}
+                    {promoExamples.map((n) => `{{${n}}}`).join(", ")} suena a
+                    promoción: Meta puede pasar la plantilla a Marketing.
+                  </p>
+                )}
               </div>
             )}
 
@@ -664,7 +739,11 @@ function TemplateEditor({
             <div className="flex flex-wrap gap-2">
               <Button
                 disabled={
-                  saving || !name.trim() || !body.trim() || !!variableError
+                  saving ||
+                  !name.trim() ||
+                  !body.trim() ||
+                  !!variableError ||
+                  (examplesCheck !== null && !examplesCheck.ok)
                 }
                 onClick={() => void save()}
               >

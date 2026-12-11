@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { apiError, withOwner } from "@/lib/api";
 import { HEADER_IMAGE_MAX_BYTES } from "@/lib/template-header";
+import { parseExamples } from "@/lib/template-examples-form";
 import {
   deleteTemplate,
   editTemplate,
@@ -59,6 +60,12 @@ export const PATCH = withOwner(async (session, req: Request, ctx: Params) => {
     variables = parsedVars.data;
   }
 
+  // Fix dic-2026: ejemplo de cada variable (JSON), el que lee Meta.
+  const examples = parseExamples(form.get("examples"));
+  if (examples === "invalid") {
+    return apiError(422, "invalid", "Ejemplos de variables inválidos");
+  }
+
   let header: HeaderEdit = { mode: "keep" };
   if (parsed.data.headerMode === "remove") header = { mode: "remove" };
   if (parsed.data.headerMode === "replace") {
@@ -84,6 +91,7 @@ export const PATCH = withOwner(async (session, req: Request, ctx: Params) => {
       category: parsed.data.category,
       body: parsed.data.body,
       variables,
+      examples,
       header,
     });
     return Response.json({ template: serializeTemplate(row, headerMediaId) });

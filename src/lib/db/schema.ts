@@ -867,6 +867,10 @@ export const template = pgTable(
     /** 009: origen de cada variable ({{i+1}} ↔ posición i). NULL = plantilla
      * anterior a la feature: conserva el flujo legado completo. */
     variableBindings: jsonb("variable_bindings").$type<string[] | null>(),
+    /** Fix dic-2026: ejemplo de cada variable TAL COMO se mandó a Meta
+     * (posición i ↔ {{i+1}}). Meta decide la categoría leyendo el cuerpo
+     * con estos valores. NULL = creada antes: se piden al editarla. */
+    variableExamples: jsonb("variable_examples").$type<string[] | null>(),
     /** 052: marcas ISO de las ediciones hechas a la plantilla APROBADA (Meta:
      * 1 cada 24 h, 10 cada 30 días). Solo se guardan las de los últimos 30. */
     approvedEdits: jsonb("approved_edits")

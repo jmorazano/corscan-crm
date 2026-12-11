@@ -269,7 +269,11 @@ describe("editTemplate", () => {
   it("borrador y cambian las variables → in_use", async () => {
     campaigns = [{ id: "cmp_2", name: "Borrador", status: "draft" }];
     await expect(
-      edit({ body: "Hola {{1}}, tu código es {{2}}", variables: ["contact_name", "free_text"] })
+      edit({
+        body: "Hola {{1}}, tu código es {{2}}",
+        variables: ["contact_name", "free_text"],
+        examples: ["", "AB-1234"],
+      })
     ).rejects.toMatchObject({ code: "in_use" });
   });
 
@@ -296,5 +300,54 @@ describe("editTemplate", () => {
     templateRow.waTemplateId = null;
     await expect(edit()).rejects.toMatchObject({ code: "invalid" });
     expect(graphCalls).toEqual([]);
+  });
+});
+
+describe("editTemplate: ejemplos de las variables (fix dic-2026)", () => {
+  beforeEach(() => {
+    templateRow = {
+      ...templateRow,
+      body: "Estimado/a {{1}}. Seña pendiente: {{2}}.",
+      variableBindings: ["contact_name", "free_text"],
+      variableExamples: null,
+    };
+  });
+
+  it("texto libre sin ejemplo → invalid y no toca Meta", async () => {
+    await expect(
+      edit({ body: "Estimado/a {{1}}. Seña pendiente: {{2}}. Gracias.", variables: ["contact_name", "free_text"] })
+    ).rejects.toMatchObject({ code: "invalid", message: expect.stringContaining("{{2}}") });
+    expect(graphCalls).toEqual([]);
+  });
+
+  it("manda a Meta el ejemplo escrito (nunca «una promo especial») y lo guarda", async () => {
+    await edit({
+      body: "Estimado/a {{1}}. Seña pendiente: {{2}}.",
+      variables: ["contact_name", "free_text"],
+      examples: ["", "$45.000"],
+    });
+    const body = graphCalls[0]!.body as { components: { example?: unknown }[] };
+    expect(body.components[0]!.example).toEqual({ body_text: [["María", "$45.000"]] });
+    expect(updates[0]!.variableExamples).toEqual(["María", "$45.000"]);
+  });
+
+  it("solo cambiar el ejemplo de una legada cuenta como cambio", async () => {
+    await edit({
+      body: "Estimado/a {{1}}. Seña pendiente: {{2}}.",
+      variables: ["contact_name", "free_text"],
+      examples: ["", "$45.000"],
+    });
+    expect(graphCalls[0]).toMatchObject({ path: "123", method: "POST" });
+  });
+
+  it("mismo cuerpo y mismos ejemplos guardados → «No cambiaste nada»", async () => {
+    templateRow = { ...templateRow, variableExamples: ["María", "$45.000"] };
+    await expect(
+      edit({
+        body: "Estimado/a {{1}}. Seña pendiente: {{2}}.",
+        variables: ["contact_name", "free_text"],
+        examples: ["", " $45.000 "],
+      })
+    ).rejects.toMatchObject({ code: "invalid", message: "No cambiaste nada" });
   });
 });

@@ -40,7 +40,12 @@ export const VARIABLE_ORIGINS = [
     label: "Texto libre al enviar",
     description:
       "Lo cargás al crear la campaña (un valor para todos) o al enviar 1:1.",
-    sample: "una promo especial",
+    // Fix dic-2026: antes «una promo especial». Era el ejemplo que veía el
+    // revisor de Meta en TODA variable libre («Seña pendiente: una promo
+    // especial») y le pasaba avisos de pago a Marketing. Ahora el ejemplo
+    // real lo escribe el propietario (`resolveExamples`); esta muestra
+    // neutra queda solo para las vistas previas.
+    sample: "texto de ejemplo",
   },
 ] as const;
 
@@ -172,9 +177,104 @@ export function resolveVariableValues(
   return { ok: true, values };
 }
 
-/** Muestras del catálogo para una lista de bindings (preview y examples). */
+/** Muestras del catálogo para una lista de bindings (vistas previas). */
 export function sampleValuesFor(bindings: readonly string[]): string[] {
   return bindings.map((b) => originByKey(b)?.sample ?? "ejemplo");
+}
+
+/**
+ * Valores para una vista previa: el ejemplo escrito si hay, si no la
+ * muestra del catálogo.
+ */
+export function previewValuesFor(
+  bindings: readonly string[],
+  examples?: readonly (string | null | undefined)[] | null
+): string[] {
+  const samples = sampleValuesFor(bindings);
+  return samples.map((sample, i) => examples?.[i]?.trim() || sample);
+}
+
+export type ExampleResolution =
+  | { ok: true; values: string[] }
+  | { ok: false; error: string; index: number };
+
+/**
+ * Ejemplos de las variables que se mandan a Meta al crear o editar
+ * (fix dic-2026). Meta decide la categoría leyendo el cuerpo CON estos
+ * valores, así que cada texto libre exige un ejemplo real escrito por el
+ * propietario; los orígenes automáticos usan la muestra del catálogo salvo
+ * que se escriba otra. Misma regla que un parámetro al enviar.
+ */
+export function resolveExamples(
+  bindings: readonly string[],
+  examples?: readonly (string | null | undefined)[] | null
+): ExampleResolution {
+  if ((examples?.length ?? 0) > bindings.length) {
+    return { ok: false, error: "Sobran ejemplos de variables", index: bindings.length };
+  }
+  const values: string[] = [];
+  for (const [i, binding] of bindings.entries()) {
+    const written = examples?.[i]?.trim() ?? "";
+    const n = i + 1;
+    if (!written) {
+      if (binding === "free_text") {
+        return {
+          ok: false,
+          error: `Escribí un ejemplo real para {{${n}}}: Meta lee el mensaje con ese valor para decidir la categoría`,
+          index: i,
+        };
+      }
+      values.push(originByKey(binding)?.sample ?? "ejemplo");
+      continue;
+    }
+    if (/\{\{|\}\}/.test(written)) {
+      return { ok: false, error: `El ejemplo de {{${n}}} no puede tener llaves`, index: i };
+    }
+    const invalid = validateParamValue(written);
+    if (invalid) {
+      return { ok: false, error: `Ejemplo de {{${n}}}: ${invalid}`, index: i };
+    }
+    values.push(written);
+  }
+  return { ok: true, values };
+}
+
+/** Palabras que suenan a promoción (sin tildes ni mayúsculas). */
+const PROMO_WORDS = [
+  "promo",
+  "promocion",
+  "oferta",
+  "descuento",
+  "gratis",
+  "regalo",
+  "sorteo",
+  "cupon",
+  "aprovecha",
+  "liquidacion",
+  "2x1",
+  "off",
+];
+
+/**
+ * Aviso (no bloquea): ejemplos que suenan a promoción. En una plantilla de
+ * Utilidad, Meta la pasa a Marketing aunque el cuerpo sea transaccional.
+ */
+export function promotionalExamples(examples: readonly string[]): number[] {
+  const out: number[] = [];
+  examples.forEach((value, i) => {
+    const plain = value
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase();
+    const words = plain.split(/[^a-z0-9%]+/).filter(Boolean);
+    if (
+      words.some((w) => PROMO_WORDS.some((p) => w === p || (p.length > 4 && w.startsWith(p)))) ||
+      /\d+\s*%/.test(plain)
+    ) {
+      out.push(i);
+    }
+  });
+  return out;
 }
 
 export type BodySegment =

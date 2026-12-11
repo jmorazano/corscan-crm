@@ -302,6 +302,13 @@
       "when": 1796131840061,
       "tag": "0042_template_previous_category",
       "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1797023328504,
+      "tag": "0043_template_variable_examples",
+      "breakpoints": true
     }
   ]
 }

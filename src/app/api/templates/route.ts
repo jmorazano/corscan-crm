@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { apiError, withAuth, withOwner } from "@/lib/api";
 import { HEADER_IMAGE_MAX_BYTES } from "@/lib/template-header";
+import { parseExamples } from "@/lib/template-examples-form";
 import {
   createTemplate,
   listTemplates,
@@ -68,6 +69,12 @@ export const POST = withOwner(async (session, req: Request) => {
     variables = parsedVars.data;
   }
 
+  // Fix dic-2026: ejemplo de cada variable (JSON), el que lee Meta.
+  const examples = parseExamples(form.get("examples"));
+  if (examples === "invalid") {
+    return apiError(422, "invalid", "Ejemplos de variables inválidos");
+  }
+
   const file = form.get("headerImage");
   let headerImage: { bytes: Buffer; mime: string } | undefined;
   if (file instanceof File && file.size > 0) {
@@ -89,7 +96,7 @@ export const POST = withOwner(async (session, req: Request) => {
   try {
     const { row, headerMediaId } = await createTemplate(
       session.organizationId,
-      { ...parsed.data, headerImage, variables }
+      { ...parsed.data, headerImage, variables, examples }
     );
     return Response.json(
       { template: serializeTemplate(row, headerMediaId) },

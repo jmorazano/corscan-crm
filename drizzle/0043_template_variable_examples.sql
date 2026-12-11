@@ -1,0 +1,1 @@
+ALTER TABLE "template" ADD COLUMN "variable_examples" jsonb;

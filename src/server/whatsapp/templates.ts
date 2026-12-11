@@ -73,8 +73,9 @@ export {
 import {
   countVariables,
   renderBody,
+  originByKey,
+  resolveExamples,
   resolveVariableValues,
-  sampleValuesFor,
   validateBodyVariables,
   VARIABLE_ORIGIN_KEYS,
 } from "@/lib/template-body";
@@ -107,6 +108,8 @@ export function serializeTemplate(
     rejectionReason: t.rejectionReason,
     headerImageUrl: headerMediaId ? headerMediaUrl(headerMediaId) : null,
     variableBindings: t.variableBindings ?? null,
+    // Fix dic-2026: los ejemplos que vio Meta (null = creada antes del fix).
+    variableExamples: t.variableExamples ?? null,
     // 052: si se puede editar y, si no, por qué y desde cuándo.
     edit: templateEditability(t.status, t.approvedEdits, now),
   };
@@ -140,10 +143,37 @@ function validateBindings(
   return variableCount > 0 ? bindings : null;
 }
 
+/**
+ * Fix dic-2026: ejemplos que viajan a Meta, uno por variable. El texto libre
+ * exige uno escrito por el propietario (el revisor de Meta decide la
+ * categoría leyendo el mensaje con estos valores). `null` sin variables.
+ */
+function validateExamples(
+  bindings: string[] | null,
+  examples: readonly string[] | undefined
+): string[] | null {
+  if (!bindings) return null;
+  const resolved = resolveExamples(bindings, examples);
+  if (!resolved.ok) throw new TemplateError("invalid", resolved.error);
+  return resolved.values;
+}
+
+/**
+ * Lo que vio Meta en una plantilla creada antes del fix de dic-2026 (sin
+ * `variable_examples`): la muestra del catálogo, y en el texto libre la de
+ * entonces.
+ */
+function legacyExamples(bindings: string[] | null): string[] | null {
+  if (!bindings) return null;
+  return bindings.map((b) =>
+    b === "free_text" ? "una promo especial" : (originByKey(b)?.sample ?? "ejemplo")
+  );
+}
+
 /** Componentes HEADER (imagen opcional) + BODY con ejemplos (008/009). */
 function templateComponents(
   body: string,
-  bindings: string[] | null,
+  examples: string[] | null,
   headerHandle: string | null
 ) {
   return [
@@ -159,10 +189,10 @@ function templateComponents(
     {
       type: "BODY",
       text: body,
-      // 009: una muestra por variable, coherente con su origen — el revisor
-      // de Meta ve el mensaje como lo verá el cliente.
-      ...(bindings && bindings.length > 0
-        ? { example: { body_text: [sampleValuesFor(bindings)] } }
+      // Un ejemplo por variable: el revisor de Meta ve el mensaje como lo
+      // verá el cliente y decide la categoría con eso (fix dic-2026).
+      ...(examples && examples.length > 0
+        ? { example: { body_text: [examples] } }
         : {}),
     },
   ];
@@ -227,10 +257,13 @@ export async function createTemplate(
     headerImage?: HeaderImageInput;
     /** 009: origen de cada variable, posición i ↔ {{i+1}}. */
     variables?: string[];
+    /** Fix dic-2026: ejemplo de cada variable (obligatorio en texto libre). */
+    examples?: string[];
   }
 ): Promise<{ row: TemplateRow; headerMediaId: string | null }> {
   // 009: bindings obligatorios y exactos cuando el cuerpo tiene variables.
   const bindings = validateBindings(input.body, input.variables);
+  const examples = validateExamples(bindings, input.examples);
 
   let headerImage: { bytes: Buffer; mime: "image/jpeg" | "image/png" } | null =
     null;
@@ -287,7 +320,7 @@ export async function createTemplate(
           name,
           language: input.language,
           category: input.category,
-          components: templateComponents(input.body, bindings, headerHandle),
+          components: templateComponents(input.body, examples, headerHandle),
         },
       }
     );
@@ -310,6 +343,7 @@ export async function createTemplate(
         status: "pending",
         waTemplateId,
         variableBindings: bindings,
+        variableExamples: examples,
       })
       .onConflictDoUpdate({
         target: [
@@ -324,6 +358,9 @@ export async function createTemplate(
           rejectionReason: null,
           waTemplateId,
           variableBindings: bindings,
+          variableExamples: examples,
+          // Plantilla nueva en Meta: la categoría la decide su revisión.
+          previousCategory: null,
           updatedAt: new Date(),
         },
       })
@@ -372,6 +409,8 @@ export async function editTemplate(
     category: string;
     body: string;
     variables?: string[];
+    /** Fix dic-2026: ejemplo de cada variable (obligatorio en texto libre). */
+    examples?: string[];
     header: HeaderEdit;
   },
   now: Date = new Date()
@@ -420,6 +459,7 @@ export async function editTemplate(
   }
 
   const bindings = validateBindings(input.body, input.variables);
+  const examples = validateExamples(bindings, input.examples);
 
   let newImage: { bytes: Buffer; mime: "image/jpeg" | "image/png" } | null = null;
   if (input.header.mode === "replace") {
@@ -434,9 +474,15 @@ export async function editTemplate(
   const headerChanged =
     input.header.mode === "replace" || (input.header.mode === "remove" && hadImage);
   const bindingsUnchanged = sameBindings(template.variableBindings, bindings);
+  // Cambiar solo los ejemplos también es un cambio (Meta revisa de nuevo).
+  const examplesUnchanged = sameBindings(
+    template.variableExamples ?? legacyExamples(template.variableBindings),
+    examples
+  );
   if (
     !headerChanged &&
     bindingsUnchanged &&
+    examplesUnchanged &&
     input.body === template.body &&
     input.category === template.category
   ) {
@@ -518,7 +564,7 @@ export async function editTemplate(
       body: {
         // La categoría de una aprobada no se manda (Meta la rechaza).
         ...(editability.categoryLocked ? {} : { category: input.category }),
-        components: templateComponents(input.body, bindings, headerHandle),
+        components: templateComponents(input.body, examples, headerHandle),
       },
     });
   } catch (err) {
@@ -559,6 +605,7 @@ export async function editTemplate(
         ...(input.category !== template.category ? { previousCategory: null } : {}),
         body: input.body,
         variableBindings: bindings,
+        variableExamples: examples,
         status,
         rejectionReason,
         approvedEdits,

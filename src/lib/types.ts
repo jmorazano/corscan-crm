@@ -99,6 +99,8 @@ export type TemplateDto = {
   headerImageUrl: string | null;
   /** 009: origen de cada variable ({{i+1}} ↔ posición i); null = legada. */
   variableBindings: string[] | null;
+  /** Ejemplo de cada variable tal como lo vio Meta; null = anterior al fix. */
+  variableExamples: string[] | null;
   /** 052: si se puede editar y, si no, por qué y desde cuándo. */
   edit: TemplateEditability;
 };
