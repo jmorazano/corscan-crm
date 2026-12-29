@@ -23,6 +23,7 @@ const state = vi.hoisted(() => ({
   failOriginUpdate: false,
   failContactUpdate: false,
   originRules: [] as { phrase: string; tag: string; appendMonth: boolean }[],
+  adTagRules: [] as { tag: string }[],
   ops: [] as Op[],
   updates: [] as { table: unknown; values: Record<string, unknown>; where: { sql: string; params: unknown[] } }[],
   inserted: [] as { table: unknown; values: Record<string, unknown> }[],
@@ -75,6 +76,9 @@ vi.mock("@/lib/db", async (importOriginal) => {
           }
           if (table === schema.contactOriginRule) {
             return { orderBy: () => Promise.resolve(state.originRules) };
+          }
+          if (table === schema.adTagRule) {
+            return { limit: () => Promise.resolve(state.adTagRules) };
           }
           if (table === schema.pipelineStage) {
             return { orderBy: () => ({ limit: () => Promise.resolve([{ id: "stg_1" }]) }) };
@@ -176,6 +180,7 @@ beforeEach(() => {
   state.failOriginUpdate = false;
   state.failContactUpdate = false;
   state.originRules = [];
+  state.adTagRules = [];
   state.ops.length = 0;
   state.updates.length = 0;
   state.inserted.length = 0;
@@ -224,12 +229,28 @@ describe("043 · anuncio de Meta → etiqueta en el contacto", () => {
     expect(updates).toHaveLength(1);
     const u = updates[0]!;
     expect(u.tags).toContain(`meta-ads-${CLICK_AT.toISOString().slice(0, 7)}`);
-    expect(u.tags).toContain("meta-relevamiento-con-dron-en-cordoba");
+    expect(u.tags).toContain("meta-120200000000000-relevamiento-con-dron-en-cordoba");
     expect(u.originAt).toContain(CLICK_AT.toISOString());
     expect(u.where.sql).toContain('"contact"."organization_id"');
     expect(u.where.sql).toContain('"contact"."is_test"');
     expect(u.where.params).toContain(ORG);
     expect(state.agentTurns).toHaveLength(1);
+  });
+
+  it("056: con etiqueta propia para ese ID, reemplaza a la automática en contacto y conversación", async () => {
+    state.adTagRules = [{ tag: "meta-buenos-aires" }];
+    await ingest({ referral: REFERRAL });
+    const { schema } = await import("@/lib/db");
+    const { PgDialect } = await import("drizzle-orm/pg-core");
+    const contactTags = (await originTagUpdates())[0]!.tags;
+    const conversation = state.updates.find((u) => u.table === schema.conversation && "igOrigin" in u.values)!;
+    const conversationTags = new PgDialect().sqlToQuery(conversation.values.tags as SQL).params;
+    for (const tags of [contactTags, conversationTags]) {
+      expect(tags).toContain("meta-buenos-aires");
+      expect(tags.some((t) => String(t).startsWith("meta-120200000000000"))).toBe(false);
+    }
+    expect(conversationTags).toContain("wa-anuncio");
+    expect(conversation.values.igOrigin).toMatchObject({ ref: "120200000000000", adTagged: true });
   });
 
   it("la reentrega del mismo clic no vuelve a etiquetar", async () => {

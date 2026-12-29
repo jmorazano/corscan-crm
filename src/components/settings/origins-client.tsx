@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { AdTagsSection } from "@/components/settings/ad-tags-section";
 import { TagChip } from "@/components/tags/tag-chip";
 import {
   META_ADS_TAG,
@@ -108,10 +109,7 @@ export function OriginsSettingsClient() {
         <p className="text-sm text-muted-foreground">
           Quien toca «Enviar mensaje de WhatsApp» en un anuncio de Facebook o
           Instagram queda con dos etiquetas, sin configurar nada: la del mes
-          del clic y la del anuncio, con su título abreviado (por ejemplo{" "}
-          <code className="rounded bg-subtle px-1 text-xs">meta-suite-premium-para-parejas</code>
-          ). Si un anuncio tiene varias versiones con títulos distintos, cada
-          título es su propia etiqueta.
+          del clic y la del anuncio, que podés cambiar abajo.
         </p>
         <div className="flex flex-wrap items-center gap-2 text-sm">
           <span className="text-muted-foreground">Este mes:</span>
@@ -124,6 +122,8 @@ export function OriginsSettingsClient() {
           </Link>
         </div>
       </section>
+
+      <AdTagsSection />
 
       <section className="space-y-3">
         <div>

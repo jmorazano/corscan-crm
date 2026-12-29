@@ -375,6 +375,17 @@ export function ContactPanel({
                   </dd>
                 </div>
               )}
+              {/* 056: el ID distingue dos anuncios con el mismo título. */}
+              {conversation.igOrigin?.kind === "ad" && conversation.igOrigin.ref && (
+                <div className="flex gap-1.5">
+                  <dt className="shrink-0 text-text-3">
+                    {conversation.igOrigin.sourceType === "post" ? "ID de la publicación:" : "ID del anuncio:"}
+                  </dt>
+                  <dd className="min-w-0 select-all break-all text-text-2" data-testid="contact-origin-ad-id">
+                    {conversation.igOrigin.ref}
+                  </dd>
+                </div>
+              )}
               {conversation.contact.email && (
                 <div className="flex gap-1.5">
                   <dt className="shrink-0 text-text-3">Email:</dt>

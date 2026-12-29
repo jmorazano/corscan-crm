@@ -55,12 +55,17 @@ export type ConversationOrigin = {
   mediaType?: "image" | "video" | null;
   /** Mensaje de bienvenida que vio la persona al tocar el anuncio (dato). */
   welcome?: string | null;
+  /**
+   * 056: la etiqueta del anuncio ya se puso. El completado del arranque la
+   * mira para no volver a poner una que el equipo sacó a mano. Del servidor.
+   */
+  adTagged?: boolean;
 };
 
-/** Lo que viaja al navegador: todo menos el identificador del clic. */
-export type ConversationOriginDto = Omit<ConversationOrigin, "clickId">;
+/** Lo que viaja al navegador: todo menos lo que es del servidor. */
+export type ConversationOriginDto = Omit<ConversationOrigin, "clickId" | "adTagged">;
 
 export function originForClient(origin: ConversationOrigin): ConversationOriginDto {
-  const { clickId: _clickId, ...visible } = origin;
+  const { clickId: _clickId, adTagged: _adTagged, ...visible } = origin;
   return visible;
 }

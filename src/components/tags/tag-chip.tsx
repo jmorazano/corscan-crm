@@ -50,7 +50,7 @@ export function TagChip({
   );
 
   return (
-    <span className={base} title={title} data-tag={tag}>
+    <span className={base} title={title ?? tag} data-tag={tag}>
       {inner}
       {onRemove && (
         <button

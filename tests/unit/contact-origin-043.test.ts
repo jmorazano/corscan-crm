@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
   META_ADS_TAG,
+  adIdInput,
   adTag,
+  adTagBase,
+  adTagRuleInput,
   matchOriginRules,
   opensConversation,
   originMonth,
@@ -9,7 +12,8 @@ import {
   originTag,
   sanitizeRuleTag,
 } from "@/lib/contact-origin";
-import { MAX_TAG_LENGTH } from "@/lib/tags";
+import { tagRejection } from "@/lib/assistants/tagging";
+import { MAX_TAG_LENGTH, sanitizeTags } from "@/lib/tags";
 import { normalizeArrivedMinDays } from "@/server/campaigns/recipients";
 
 /** 043: etiquetas de origen en el contacto — reglas puras. */
@@ -129,29 +133,50 @@ describe("043 · días del filtro de campaña", () => {
   });
 });
 
-describe("043 · etiqueta por anuncio", () => {
-  it("título abreviado, sin emojis ni tildes", () => {
-    expect(adTag({ detail: "🌲 Suite Premium para Parejas", ref: "120254979031180427" })).toBe(
-      "meta-suite-premium-para-parejas"
-    );
-    expect(adTag({ detail: "🍃 Descanso en las Sierras de Córdoba", ref: "120254979031180427" })).toBe(
-      "meta-descanso-en-las-sierras-de-cordoba"
-    );
+describe("056 · etiqueta por anuncio", () => {
+  const CORDOBA = "120254979031180427";
+  const BUENOS_AIRES = "120256093030970427";
+  const TITLE = "🌲 Suite Premium para Parejas";
+
+  it("meta-<id>-<título>: el mismo título en dos anuncios da dos etiquetas", () => {
+    expect(adTag({ detail: TITLE, ref: CORDOBA })).toBe("meta-120254979031180427-suite-premium-para-parejas");
+    expect(adTag({ detail: TITLE, ref: BUENOS_AIRES })).toBe("meta-120256093030970427-suite-premium-para-parejas");
   });
 
-  it("entra en 40 caracteres sin cortar una palabra al medio", () => {
-    const tag = adTag({ detail: "Relevamiento con dron y fotogrametría para obras en Córdoba capital", ref: "1" })!;
+  it("entra en el tope sin cortar una palabra y sobrevive al saneo de etiquetas", () => {
+    const tag = adTag({ detail: "Relevamiento con dron y fotogrametría para obras en Córdoba capital", ref: CORDOBA })!;
+    expect(tag).toBe("meta-120254979031180427-relevamiento-con-dron-y-fotogrametria");
     expect(tag.length).toBeLessThanOrEqual(MAX_TAG_LENGTH);
-    expect(tag).toBe("meta-relevamiento-con-dron-y");
+    expect(sanitizeTags([tag])).toEqual([tag]);
   });
 
-  it("sin título (o solo emojis), el id; sin nada, null", () => {
-    expect(adTag({ detail: null, ref: "120254979031180427" })).toBe("meta-anuncio-31180427");
-    expect(adTag({ detail: "🌲🌲", ref: "120254979031180427" })).toBe("meta-anuncio-31180427");
+  it("sin título, solo el id; sin id, el título; sin nada, null", () => {
+    expect(adTag({ detail: null, ref: CORDOBA })).toBe(`meta-${CORDOBA}`);
+    expect(adTag({ detail: "🌲🌲", ref: CORDOBA })).toBe(`meta-${CORDOBA}`);
+    expect(adTag({ detail: TITLE, ref: null })).toBe("meta-suite-premium-para-parejas");
     expect(adTag({ detail: null, ref: null })).toBeNull();
+    expect(adTag({ detail: "ADS 2026 10", ref: null })).toBeNull();
   });
 
-  it("un título que imitaría la del mes cae al id", () => {
-    expect(adTag({ detail: "ADS 2026 10", ref: "999" })).toBe("meta-anuncio-999");
+  it("toda etiqueta automática empieza con la base del anuncio (así se reemplaza)", () => {
+    for (const detail of [TITLE, null, "x".repeat(200)]) {
+      expect(adTag({ detail, ref: CORDOBA })!.startsWith(adTagBase(CORDOBA)!)).toBe(true);
+    }
+    expect(adTagBase(null)).toBeNull();
+  });
+
+  it("valida el ID y sanea la etiqueta elegida", () => {
+    expect(adIdInput.safeParse(` ${CORDOBA} `).data).toBe(CORDOBA);
+    for (const bad of ["", "12", "abc120254979031180427", "1202 5497"]) {
+      expect(adIdInput.safeParse(bad).success).toBe(false);
+    }
+    expect(adTagRuleInput.parse({ tag: "Meta Córdoba Santa Fe" })).toEqual({ tag: "meta-cordoba-santa-fe" });
+    expect(adTagRuleInput.safeParse({ tag: "🌲" }).success).toBe(false);
+  });
+
+  it("Claude puede usar la etiqueta del anuncio, pero no una con un teléfono", () => {
+    expect(tagRejection(`meta-${CORDOBA}-suite-premium`)).toBeNull();
+    expect(tagRejection("meta-5493511234567")).not.toBeNull();
+    expect(tagRejection(`meta-${CORDOBA}-3511234567`)).not.toBeNull();
   });
 });

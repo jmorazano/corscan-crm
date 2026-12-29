@@ -8,6 +8,7 @@ import {
   whatsAppAdOrigin,
   type WhatsAppReferral,
 } from "@/lib/whatsapp-ad-origin";
+import { resolveAdTag } from "@/server/ad-tag-rules";
 import { publish } from "@/server/events/bus";
 
 /**
@@ -23,32 +24,42 @@ import { publish } from "@/server/events/bus";
  * nunca marcan origen.
  */
 
-/** Suma la etiqueta sin duplicarla (misma expresión que 030). */
-function addTag(tag: string) {
-  return sql`(select array(select distinct unnest(${schema.conversation.tags} || array[${tag}]::text[])))`;
+/** Suma las etiquetas sin duplicarlas (misma expresión que 030). */
+function addTags(tags: string[]) {
+  const list = sql.join(
+    tags.map((t) => sql`${t}`),
+    sql`, `
+  );
+  return sql`(select array(select distinct unnest(${schema.conversation.tags} || array[${list}]::text[])))`;
 }
 
 /**
  * Última atribución: un anuncio nuevo reemplaza el origen; el mismo clic
  * reentregado por Meta o un clic más viejo que llega tarde no cambian nada.
- * Devuelve el origen aplicado, o `null` si no hizo nada.
+ * Devuelve el origen aplicado y la etiqueta del anuncio (056: la propia de la
+ * empresa o la automática), o `null` si no hizo nada.
  */
 export async function applyWhatsAppAdOrigin(input: {
   organizationId: string;
   conversation: { id: string; isTest: boolean; igOrigin: ConversationOrigin | null };
   referral: WhatsAppReferral;
   at: Date;
-}): Promise<ConversationOrigin | null> {
+}): Promise<{ origin: ConversationOrigin; adTag: string | null } | null> {
   const { organizationId, conversation } = input;
   // El sandbox (Laboratorio, Entrenador) no tiene anuncios: nunca se marca.
   if (conversation.isTest) return null;
 
   const origin = whatsAppAdOrigin(input.referral, input.at);
   if (decideAdOrigin(conversation.igOrigin ?? null, origin) !== "apply") return null;
+  const adTag = await resolveAdTag(organizationId, origin);
 
   await getDb()
     .update(schema.conversation)
-    .set({ igOrigin: origin, tags: addTag(WA_AD_TAG), updatedAt: new Date() })
+    .set({
+      igOrigin: { ...origin, adTagged: true },
+      tags: addTags(adTag ? [WA_AD_TAG, adTag] : [WA_AD_TAG]),
+      updatedAt: new Date(),
+    })
     .where(
       scoped(
         schema.conversation.organizationId,
@@ -61,5 +72,5 @@ export async function applyWhatsAppAdOrigin(input: {
     type: "conversations.updated",
     data: { conversationIds: [conversation.id] },
   });
-  return origin;
+  return { origin, adTag };
 }

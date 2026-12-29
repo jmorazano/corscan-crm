@@ -18,14 +18,18 @@ export const MAX_TAGS_PER_CALL = 10;
 const DATE_IN_TAG =
   /(?<!\d)(?:19|20)\d{2}[-/.](?:0?[1-9]|1[0-2])(?:[-/.](?:0?[1-9]|[12]\d|3[01]))?(?!\d)/g;
 
+/** El id del anuncio de la etiqueta automática de 056 (17–18 dígitos: más largo que un teléfono). */
+const AD_ID_IN_TAG = /^meta-\d{16,30}(?=-|$)/;
+
 /**
  * Una etiqueta es un rótulo del negocio, no un dato del cliente: nada con
  * pinta de correo (@) ni de teléfono o documento (siete o más dígitos aun
- * separados por espacios, puntos o guiones, sin contar las fechas).
+ * separados por espacios, puntos o guiones, sin contar las fechas ni el
+ * id de un anuncio de Meta).
  */
 export function tagRejection(tag: string): string | null {
   if (tag.includes("@")) return "parece un correo o un usuario";
-  const digits = tag.replace(DATE_IN_TAG, " ").replace(/[\s.\-–—/()]/g, "");
+  const digits = tag.replace(AD_ID_IN_TAG, " ").replace(DATE_IN_TAG, " ").replace(/[\s.\-–—/()]/g, "");
   if (/\d{7,}/.test(digits)) return "parece un teléfono o un documento";
   return null;
 }

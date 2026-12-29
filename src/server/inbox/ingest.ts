@@ -390,7 +390,8 @@ export async function ingestInboundMessage(input: {
       await tagMetaAdContact({
         organizationId,
         contactId: contact.id,
-        origin: applied,
+        at: new Date(applied.origin.at),
+        adTag: applied.adTag,
       }).catch((err) =>
         console.warn(
           "[webhook] no se pudo etiquetar el contacto del anuncio:",

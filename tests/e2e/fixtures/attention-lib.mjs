@@ -1,4 +1,4 @@
-export const BASE = "http://localhost:3000";
+export const BASE = process.env.E2E_BASE ?? "http://localhost:3000";
 export async function login(email, password) {
   const res = await fetch(`${BASE}/api/auth/sign-in/email`, {
     method: "POST",

@@ -11,7 +11,8 @@ import { toLocalParts } from "@/lib/time";
  * los que llegaron por el anuncio de octubre», el origen deja además una
  * etiqueta canal + mes en el contacto:
  * - anuncio Click-to-WhatsApp de Meta → `meta-ads-AAAA-MM` (mes del clic) y,
- *   además, una etiqueta POR ANUNCIO con su título (`adTag`);
+ *   además, una etiqueta POR ANUNCIO: `meta-<id>-<título>` (`adTag`) o la que
+ *   la empresa haya elegido para ese id (056, `ad_tag_rule`);
  * - regla por frase de la empresa («vi el anuncio en Google» → `google-ads`),
  *   con el mes por defecto: Google no manda `referral`, solo llega el texto
  *   precargado del enlace `wa.me`.
@@ -25,7 +26,7 @@ export const ORIGIN_TIMEZONE = "America/Argentina/Cordoba";
 /** Base de la etiqueta que deja un anuncio de Meta en el contacto. */
 export const META_ADS_TAG = "meta-ads";
 
-/** `-AAAA-MM` ocupa 8: la base deja lugar para que entre en los 40 de 004. */
+/** `-AAAA-MM` ocupa 8: la base deja lugar para que entre en el tope de 004. */
 export const ORIGIN_TAG_BASE_MAX = MAX_TAG_LENGTH - 8;
 export const ORIGIN_PHRASE_MIN = 3;
 export const ORIGIN_PHRASE_MAX = 80;
@@ -34,24 +35,62 @@ export const MAX_ORIGIN_RULES = 20;
 /** Una charla se «abre» si el cliente no escribía hace 24 h (o nunca). */
 export const OPENING_GAP_MS = 24 * 60 * 60_000;
 
-/** Prefijo de la etiqueta por anuncio (`meta-suite-premium-para-parejas`). */
+/** Prefijo de la etiqueta por anuncio (`meta-<id>-<título>`, 056). */
 export const META_AD_TAG_PREFIX = "meta-";
-const AD_SLUG_MAX = MAX_TAG_LENGTH - META_AD_TAG_PREFIX.length;
+/** Los ids reales tienen 17–18 dígitos; el tope deja lugar para el título. */
+const AD_ID_IN_TAG_MAX = 30;
+
+/** Reglas «ID de anuncio → etiqueta» por empresa (056). */
+export const MAX_AD_TAG_RULES = 100;
 
 /**
- * Etiqueta POR ANUNCIO: el título que vio la persona, abreviado
- * (`meta-suite-premium-para-parejas`). Sin título, los últimos dígitos del id
- * del anuncio (`meta-anuncio-31180427`). Un anuncio con varias creatividades
- * comparte el id pero no el título: cada título es su propio segmento, que es
- * lo que sirve para retomar con el mensaje que corresponde. `null` si el
- * origen no trae ni título ni id.
+ * Parte fija de la etiqueta automática de un anuncio: `meta-<id>`. Es lo que
+ * permite reconocer (y reemplazar) TODAS las etiquetas automáticas de un
+ * anuncio, tenga las versiones de título que tenga. `null` sin id.
+ */
+export function adTagBase(ref: string | null | undefined): string | null {
+  const id = ref?.replace(/[^0-9a-z]/gi, "").toLowerCase().slice(-AD_ID_IN_TAG_MAX);
+  return id ? `${META_AD_TAG_PREFIX}${id}` : null;
+}
+
+/**
+ * Etiqueta POR ANUNCIO por defecto (056): `meta-<id>-<título abreviado>`. El id
+ * va primero porque dos anuncios pueden tener el mismo título (el mismo aviso
+ * en dos conjuntos). Sin título, solo `meta-<id>`; sin id, `meta-<título>`.
+ * `null` si el origen no trae ninguno de los dos.
  */
 export function adTag(origin: { detail?: string | null; ref?: string | null }): string | null {
-  const slug = origin.detail ? slugForTag(origin.detail, AD_SLUG_MAX) : null;
-  if (slug && !/^ads-\d{4}-\d{2}$/.test(slug)) return `${META_AD_TAG_PREFIX}${slug}`;
-  const id = origin.ref?.replace(/[^0-9a-z]/gi, "").toLowerCase().slice(-8);
-  return id ? `${META_AD_TAG_PREFIX}anuncio-${id}` : null;
+  const base = adTagBase(origin.ref);
+  if (base) {
+    const slug = origin.detail
+      ? slugForTag(origin.detail, MAX_TAG_LENGTH - base.length - 1)
+      : null;
+    return slug ? `${base}-${slug}` : base;
+  }
+  const slug = origin.detail
+    ? slugForTag(origin.detail, MAX_TAG_LENGTH - META_AD_TAG_PREFIX.length)
+    : null;
+  // Un título no puede imitar la etiqueta del mes.
+  return slug && !/^ads-\d{4}-\d{2}$/.test(slug) ? `${META_AD_TAG_PREFIX}${slug}` : null;
 }
+
+/** El id de un anuncio tal como lo muestra el Administrador de anuncios. */
+export const adIdInput = z
+  .string()
+  .trim()
+  .regex(/^\d{6,30}$/, "El ID del anuncio son solo números (lo ves en el Administrador de anuncios).");
+
+/** Etiqueta propia para un anuncio: reemplaza a la automática. */
+export const adTagRuleInput = z
+  .object({ tag: z.string().trim().min(1, "Escribí una etiqueta.").max(120) })
+  .transform((v, ctx) => {
+    const tag = sanitizeRuleTag(v.tag, MAX_TAG_LENGTH);
+    if (!tag) {
+      ctx.addIssue({ code: "custom", path: ["tag"], message: "La etiqueta necesita letras o números." });
+      return z.NEVER;
+    }
+    return { tag };
+  });
 
 /** Abrevia sin cortar una palabra al medio (si la primera ya no entra, la corta). */
 function slugForTag(text: string, max: number): string | null {

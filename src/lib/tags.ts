@@ -5,7 +5,8 @@
  */
 
 export const MAX_TAGS_PER_CONTACT = 20;
-export const MAX_TAG_LENGTH = 40;
+/** 056: 64 (antes 40) para que `meta-<id del anuncio>-<título>` entre entera. */
+export const MAX_TAG_LENGTH = 64;
 
 export function sanitizeTags(input: readonly string[] | undefined | null): string[] {
   if (!input) return [];

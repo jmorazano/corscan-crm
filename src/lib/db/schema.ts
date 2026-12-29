@@ -259,6 +259,26 @@ export const contactOriginRule = pgTable(
 );
 
 /**
+ * 056: etiqueta propia por anuncio de Meta. Sin fila, el anuncio deja la
+ * automática (`meta-<id>-<título>`); con fila, deja esta en su lugar.
+ */
+export const adTagRule = pgTable(
+  "ad_tag_rule",
+  {
+    id: text("id").primaryKey(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    /** `referral.source_id` de Meta (`conversation.ig_origin->>'ref'`). */
+    adId: text("ad_id").notNull(),
+    tag: text("tag").notNull(),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("ad_tag_rule_org_ad_uq").on(t.organizationId, t.adId)]
+);
+
+/**
  * 047: respuestas rápidas propias de la empresa (atajo + texto). Las crea
  * cualquiera del equipo, sin pasar por Meta; el compositor las lista con la
  * `/` junto a las plantillas aprobadas.

@@ -48,6 +48,7 @@ const prefixes = {
   assistantAccessLog: "alog",
   agentFollowUp: "fu",
   contactOriginRule: "orr",
+  adTagRule: "atr",
   quickReply: "qr",
   attentionWait: "aw",
   attentionSettings: "as",
