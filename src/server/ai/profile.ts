@@ -50,6 +50,8 @@ export const profileUpdateSchema = z.object({
   tagPaymentReceipts: z.boolean().optional(),
   /** 050: instrucciones de hasta 30.000 caracteres en vez de 15.000. */
   extendedInstructions: z.boolean().optional(),
+  /** 055: los contactos se agendan solos; apagado, quedan con su número. */
+  autoSaveContactNames: z.boolean().optional(),
   /** 031: cuánto se calla el agente cuando el equipo escribe (ms); null = 10 min. */
   teamSilenceMs: z
     .number()

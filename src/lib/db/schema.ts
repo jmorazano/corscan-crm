@@ -699,6 +699,13 @@ export const agentProfile = pgTable(
      */
     extendedInstructions: boolean("extended_instructions").notNull().default(false),
     /**
+     * 055: los contactos se agendan solos (nombre del perfil de WhatsApp al
+     * crearlos y el que la persona le dice al agente). Apagado, el contacto
+     * nuevo queda con su número y lo agenda el equipo a mano. Encendido por
+     * defecto: es lo que el CRM hizo siempre.
+     */
+    autoSaveContactNames: boolean("auto_save_contact_names").notNull().default(true),
+    /**
      * 042: seguimiento automático — hasta dos recordatorios dentro de la
      * ventana de 24 h cuando el cliente deja de contestar. Apagado por
      * defecto: ninguna empresa cambia hasta que la encienden.

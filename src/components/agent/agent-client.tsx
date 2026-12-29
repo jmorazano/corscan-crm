@@ -50,6 +50,8 @@ type Profile = {
   tagPaymentReceipts: boolean;
   /** 050: instrucciones de hasta 30.000 caracteres en vez de 15.000. */
   extendedInstructions: boolean;
+  /** 055: los contactos se agendan solos; apagado, quedan con su número. */
+  autoSaveContactNames: boolean;
   /** 031: cuánto se calla el agente cuando el equipo escribe (ms); null = 10 min. */
   teamSilenceMs: number | null;
 };
@@ -204,6 +206,7 @@ export function AgentClient() {
             enabled={profile.sharedPersonalNumber}
             onSave={saveProfile}
           />
+          <AutoNamesSection enabled={profile.autoSaveContactNames} onSave={saveProfile} />
           <VideoReadingSection enabled={profile.readVideos} onSave={saveProfile} />
           <ReceiptTagSection enabled={profile.tagPaymentReceipts} onSave={saveProfile} />
           <FollowUpSection />
@@ -415,6 +418,59 @@ function PersonalNumberSection({
         </ul>
         <p className="mt-2 text-xs font-medium" data-testid="personal-number-state">
           {enabled ? "Activado: el agente solo atiende contactos nuevos." : "Desactivado: el agente atiende a todos."}
+        </p>
+      </CardContent>
+    </Card>
+  );
+}
+
+/** 055: agendar los contactos solos, o dejarlos con su número. */
+function AutoNamesSection({
+  enabled,
+  onSave,
+}: {
+  enabled: boolean;
+  onSave: (patch: Partial<Profile>) => Promise<unknown>;
+}) {
+  return (
+    <Card>
+      <CardHeader>
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0 space-y-1.5">
+            <CardTitle>Agendar contactos automáticamente</CardTitle>
+            <CardDescription>
+              Un contacto nuevo se guarda con el nombre de su perfil de WhatsApp, y
+              el agente lo actualiza si la persona le dice cómo se llama. Si lo
+              apagás, queda con su número hasta que tu equipo lo agende.
+            </CardDescription>
+          </div>
+          <Switch
+            checked={enabled}
+            aria-label="Agendar contactos automáticamente"
+            data-testid="auto-names-switch"
+            onClick={() => void onSave({ autoSaveContactNames: !enabled })}
+            className="mt-1"
+          />
+        </div>
+      </CardHeader>
+      <CardContent>
+        <ul className="list-disc space-y-1 pl-5 text-xs text-muted-foreground" data-testid="auto-names-hint">
+          <li>Para agendarlo a mano: Bandeja → Detalles → «Agendar contacto».</li>
+          <li>Los contactos que ya tienen nombre no cambian.</li>
+          <li>
+            Los nombres de la agenda de tu celular y los que importes se siguen
+            guardando. En Instagram se mantiene el nombre del perfil, porque no hay
+            un número para mostrar.
+          </li>
+          <li>
+            Apagado, el agente saluda sin nombre, y las plantillas que usan el
+            nombre del contacto muestran el número hasta que lo agendes.
+          </li>
+        </ul>
+        <p className="mt-2 text-xs font-medium" data-testid="auto-names-state">
+          {enabled
+            ? "Activado: los contactos nuevos se agendan solos."
+            : "Desactivado: los contactos nuevos quedan con su número."}
         </p>
       </CardContent>
     </Card>

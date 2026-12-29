@@ -7,6 +7,7 @@ import {
   PRIVACY_HEADING,
   promptContact,
 } from "@/server/ai/prompts";
+import { profileUpdateSchema } from "@/server/ai/profile";
 
 /**
  * El agente ve el nombre del contacto. Altos de Calamuchita le pidió que
@@ -29,6 +30,7 @@ const profile = {
   readVideos: false,
   tagPaymentReceipts: false,
   extendedInstructions: false,
+  autoSaveContactNames: true,
   agentScope: "all" as const,
   followUpEnabled: false,
   followUpTimezone: "America/Argentina/Cordoba",
@@ -130,5 +132,35 @@ describe("sección CONTACTO en el prompt", () => {
 
   it("sin contacto el prompt queda como antes", () => {
     expect(buildAgentSystemPrompt(base)).not.toContain(`${CONTACT_SECTION_MARKER}:`);
+  });
+});
+
+describe("055: agendar contactos automáticamente", () => {
+  const withListings = (autoSaveContactNames: boolean) =>
+    buildAgentSystemPrompt({
+      ...base,
+      profile: { ...profile, autoSaveContactNames },
+      listingsSection: "PUBLICACIONES VIGENTES",
+    });
+
+  it("encendido: el agente puede mandar el nombre que le dicen", () => {
+    expect(withListings(true).match(/"contact_name"/g)?.length).toBeGreaterThanOrEqual(3);
+  });
+
+  it("apagado: el prompt no ofrece guardar el nombre en ninguna acción", () => {
+    const p = withListings(false);
+    expect(p).not.toContain("contact_name");
+    expect(p).toContain("request_visit");
+    // El email sigue: no es el nombre del contacto.
+    expect(p).toContain('"contact_email"');
+  });
+
+  it("el contacto que quedó con su número no aparece como nombre en el prompt", () => {
+    expect(promptContact(contact({ name: "5493413273128" }), "whatsapp")).toBeNull();
+  });
+
+  it("la opción se valida como booleano", () => {
+    expect(profileUpdateSchema.parse({ autoSaveContactNames: false })).toEqual({ autoSaveContactNames: false });
+    expect(() => profileUpdateSchema.parse({ autoSaveContactNames: "no" })).toThrow();
   });
 });

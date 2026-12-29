@@ -42,16 +42,27 @@ const SUPPORTED_TYPES = new Set([
 export async function getOrCreateContact(
   organizationId: string,
   phone: string,
-  name?: string | null
+  name?: string | null,
+  /**
+   * 055: el nombre es el del PERFIL de WhatsApp (nadie del negocio lo eligió):
+   * con «Agendar contactos automáticamente» apagado el contacto nuevo nace
+   * con su número. La agenda del celular (017) no lo pasa: es del negocio.
+   */
+  opts: { fromProfile?: boolean } = {}
 ) {
   const db = getDb();
+  const given = name?.trim() || phone;
   const inserted = await db
     .insert(schema.contact)
     .values({
       id: newId("contact"),
       organizationId,
       phone,
-      name: name?.trim() || phone,
+      // Se lee en el mismo INSERT: sin perfil del agente, como siempre.
+      name:
+        opts.fromProfile && given !== phone
+          ? sql`case when coalesce((select ${schema.agentProfile.autoSaveContactNames} from ${schema.agentProfile} where ${schema.agentProfile.organizationId} = ${organizationId} limit 1), true) then ${given}::text else ${phone}::text end`
+          : given,
     })
     .onConflictDoNothing({
       target: [schema.contact.organizationId, schema.contact.phone],
@@ -347,7 +358,8 @@ export async function ingestInboundMessage(input: {
   const { contact } = await getOrCreateContact(
     organizationId,
     input.from,
-    input.profileName
+    input.profileName,
+    { fromProfile: true }
   );
   const conversation = await getOrCreateConversation(
     organizationId,

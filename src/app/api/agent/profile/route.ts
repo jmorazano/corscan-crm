@@ -33,6 +33,8 @@ export const GET = withAuth(async (session) => {
       tagPaymentReceipts: p.tagPaymentReceipts,
       // 050: apagado por defecto; sube el tope de las instrucciones.
       extendedInstructions: p.extendedInstructions,
+      // 055: encendido por defecto.
+      autoSaveContactNames: p.autoSaveContactNames,
       // 031: null = 10 min (abajo, el efectivo para la bandeja).
       teamSilenceMs: p.teamSilenceMs,
     },

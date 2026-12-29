@@ -940,6 +940,13 @@ export async function runAgentTurn(conversationId: string): Promise<void> {
     );
   };
 
+  // 055: con el agendado automático apagado el nombre lo pone solo el equipo,
+  // aunque el modelo mande `contact_name` igual.
+  const learnName = async (proposed: string | undefined): Promise<void> => {
+    if (!profile.autoSaveContactNames) return;
+    await learnContactName(organizationId, conversation.contactId, proposed);
+  };
+
   // 042: el agente declaró la baja («no me interesa, no me escribas»). Solo
   // con el seguimiento encendido (es la única sección del prompt que la
   // ofrece) y nunca en el Laboratorio.
@@ -1521,7 +1528,7 @@ export async function runAgentTurn(conversationId: string): Promise<void> {
   ) {
     if (action.action === "update_lead") await saveLeadNote(action.note);
     if (action.action === "reply" || action.action === "update_lead") {
-      await learnContactName(organizationId, conversation.contactId, action.contact_name);
+      await learnName(action.contact_name);
     }
     await say(conversationalText(action), action.action === "reply" || action.action === "update_lead" ? action : null);
     if (!appointmentHandedOff) {
@@ -1594,7 +1601,7 @@ export async function runAgentTurn(conversationId: string): Promise<void> {
   // cliente que una persona le cierra el horario, y se escala con push. El
   // agente jamás confirma una visita por su cuenta (sin agenda no puede).
   if (action.action === "request_visit") {
-    await learnContactName(organizationId, conversation.contactId, action.contact_name);
+    await learnName(action.contact_name);
     const listing = listingForVisit(listings, action.listing);
     const reply = action.reply?.trim()
       ? action.reply
@@ -1655,7 +1662,7 @@ export async function runAgentTurn(conversationId: string): Promise<void> {
   // así que se aplica ANTES de contestar: si el modelo ya lo usa en el texto
   // («¡Gracias, Santiago!»), la bandeja no queda contando otra historia.
   if (action.action === "reply" || action.action === "update_lead") {
-    await learnContactName(organizationId, conversation.contactId, action.contact_name);
+    await learnName(action.contact_name);
     // 030: el email y el teléfono que dio en el chat.
     await learnContactData(organizationId, conversation.contactId, {
       email: action.contact_email,

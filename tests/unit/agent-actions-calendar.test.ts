@@ -25,6 +25,7 @@ const profile = {
   readVideos: false,
   tagPaymentReceipts: false,
   extendedInstructions: false,
+  autoSaveContactNames: true,
   agentScope: "all" as const,
   followUpEnabled: false,
   followUpTimezone: "America/Argentina/Cordoba",

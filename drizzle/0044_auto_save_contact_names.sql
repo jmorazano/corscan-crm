@@ -1,0 +1,1 @@
+ALTER TABLE "agent_profile" ADD COLUMN "auto_save_contact_names" boolean DEFAULT true NOT NULL;

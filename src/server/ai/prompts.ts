@@ -365,7 +365,12 @@ export function buildAgentSystemPrompt(input: {
       '- {"action":"update_lead","note":"...","reply":"..."} — guardar una nota del lead (reply opcional).',
       // 021: el nombre viaja con la respuesta. Con una acción por turno, una
       // acción propia para esto perdería siempre contra contestar.
-      '- `reply` y `update_lead` aceptan además "contact_name":"..." — SOLO el nombre, cuando la persona te dice cómo se llama («me llamo Santiago Pintos» → "contact_name":"Santiago Pintos"). No lo inventes ni copies el nombre que ya ves del contacto: mandalo solo si te lo dijo en este chat.',
+      // 055: solo si la empresa deja que los contactos se agenden solos.
+      ...(input.profile.autoSaveContactNames
+        ? [
+            '- `reply` y `update_lead` aceptan además "contact_name":"..." — SOLO el nombre, cuando la persona te dice cómo se llama («me llamo Santiago Pintos» → "contact_name":"Santiago Pintos"). No lo inventes ni copies el nombre que ya ves del contacto: mandalo solo si te lo dijo en este chat.',
+          ]
+        : []),
       // 030: email y teléfono, con la misma regla que el nombre.
       input.channel === "instagram"
         ? '- También aceptan "contact_email":"..." y "contact_phone":"..." cuando la persona te los da en este chat (para que el equipo la contacte). Nunca los inventes.'
@@ -394,7 +399,7 @@ export function buildAgentSystemPrompt(input: {
         ? [
             '- {"action":"search_listings","operation":"alquiler","property_type":"departamento","zone":"General Paz","bedrooms_min":2,"price_max":900000,"currency":"ARS"} — buscar en las publicaciones vigentes (todos los filtros son opcionales; ver la sección de publicaciones). Te respondo con las coincidencias y vos le contestás al cliente.',
             '- {"action":"show_listing","listing":"MLA123…"} — la ficha completa de UNA publicación.',
-            '- {"action":"request_visit","listing":"MLA123…","when":"...","reply":"..."} — anotar un pedido de visita y pasárselo a una persona para que confirme el horario (acepta "contact_name").',
+            `- {"action":"request_visit","listing":"MLA123…","when":"...","reply":"..."} — anotar un pedido de visita y pasárselo a una persona para que confirme el horario${input.profile.autoSaveContactNames ? ' (acepta "contact_name")' : ""}.`,
           ]
         : []),
       ...(input.staysSection
