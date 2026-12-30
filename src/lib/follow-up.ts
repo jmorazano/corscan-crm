@@ -259,17 +259,6 @@ const NOT_A_FIRST_NAME = new Set([
   "ing",
   "arq",
   "lic",
-  "hotel",
-  "cabanas",
-  "cabana",
-  "inmobiliaria",
-  "estudio",
-  "grupo",
-  "empresa",
-  "servicio",
-  "servicios",
-  "tienda",
-  "local",
   "mama",
   "papa",
   "abuela",
@@ -277,17 +266,70 @@ const NOT_A_FIRST_NAME = new Set([
   "amor",
 ]);
 
+/** Artículos, preposiciones, pronombres y palabras genéricas: si abren el perfil, no es un nombre. */
+const NOT_A_NAME_START = new Set([
+  "un", "una", "uno", "unos", "unas", "el", "la", "los", "las", "lo", "al", "del",
+  "de", "en", "con", "por", "para", "sin", "mi", "mis", "tu", "tus", "su", "sus",
+  "mio", "yo", "vos", "ella", "nos", "nuestro", "nuestra", "este", "esta", "ese",
+  "esa", "aca", "alla", "y", "o", "que", "no", "si", "hola", "buenas", "buen",
+  "gracias", "cliente", "clientes", "usuario", "user", "contacto", "info",
+  "informes", "admin", "whatsapp", "wsp", "nuevo", "nueva",
+]);
+
+/** Negocios, profesiones y lugares: si aparecen en cualquier palabra, no es un nombre. */
+const BUSINESS_WORDS = new Set([
+  "consultorio", "consultorios", "clinica", "centro", "sanatorio", "hospital",
+  "odontologia", "odontologica", "dental", "kinesiologia", "psicologia",
+  "nutricion", "estetica", "spa", "peluqueria", "barberia", "farmacia",
+  "veterinaria", "optica", "laboratorio", "inmobiliaria", "propiedades",
+  "estudio", "abogados", "contable", "consultora", "agencia", "turismo",
+  "viajes", "complejo", "posada", "hosteria", "hostel", "apart",
+  "departamentos", "cabanas", "cabana", "hotel", "camping", "resort",
+  "restaurante", "resto", "bar", "cafe", "parrilla", "pizzeria", "almacen",
+  "kiosco", "despensa", "taller", "ferreteria", "tienda", "local", "negocio",
+  "empresa", "grupo", "servicio", "servicios", "ventas", "reservas",
+  "recepcion", "administracion", "oficina", "gerencia", "atencion",
+  "distribuidora", "comercial", "sa", "srl",
+]);
+
 /**
  * El primer nombre del perfil, bien escrito («JUAN perez» → «Juan»), o null
  * si el perfil no parece el nombre de una persona (emoji, número, «Familia
- * Gómez», una razón social…). Con null el saludo queda «¡Hola!».
+ * Gómez», artículos o conectores al inicio como «Un nuevo comienzo», un
+ * negocio en cualquier posición como «Consultorio Dental», una primera
+ * palabra de menos de 3 letras). Con null el saludo queda «¡Hola!».
  */
 export function greetingName(name: string | null | undefined): string | null {
   const valid = normalizeContactName(name ?? "");
   if (!valid) return null;
-  const first = valid.split(" ")[0] ?? "";
-  if (!/^\p{L}[\p{L}'-]*$/u.test(first) || first.length < 2) return null;
-  if (NOT_A_FIRST_NAME.has(normalizeForMatch(first))) return null;
+  const words = valid.split(" ");
+  const first = words[0] ?? "";
+  if (!/^\p{L}[\p{L}'-]*$/u.test(first) || first.length < 3) return null;
+  const firstNorm = normalizeForMatch(first);
+  if (NOT_A_FIRST_NAME.has(firstNorm) || NOT_A_NAME_START.has(firstNorm)) return null;
+  // «S.R.L.» → «s r l»: las letras sueltas seguidas se pegan («srl») para compararlas.
+  const pieces = words.flatMap((w) => normalizeForMatch(w).split(" ")).filter(Boolean);
+  if (pieces.some((p) => BUSINESS_WORDS.has(p))) return null;
+  // Una inicial pegada a la sigla («A. S.R.L.» → «asrl») no la esconde: se
+  // prueba cada tramo de la tanda de letras sueltas.
+  const runs: string[] = [];
+  let run = "";
+  for (const piece of pieces) {
+    if (piece.length === 1) {
+      run += piece;
+      continue;
+    }
+    if (run) runs.push(run);
+    run = "";
+  }
+  if (run) runs.push(run);
+  for (const r of runs) {
+    for (let i = 0; i < r.length; i++) {
+      for (let j = i + 2; j <= r.length; j++) {
+        if (BUSINESS_WORDS.has(r.slice(i, j))) return null;
+      }
+    }
+  }
   return first
     .split("-")
     .map((part) => (part ? part[0]!.toLocaleUpperCase("es") + part.slice(1).toLocaleLowerCase("es") : part))
