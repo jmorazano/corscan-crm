@@ -85,6 +85,12 @@ describe("turno que redacta el seguimiento", () => {
     expect(p).toContain("Saludalo por su nombre: Juan.");
   });
 
+  it("sin nombre pide saludar sin nombre", () => {
+    const p = buildFollowUpPrompt({ profile, step: 1, greetingName: null, fallback: "¡Hola!" });
+    expect(p).toContain("Saludá sin nombre");
+    expect(p).not.toContain("Saludalo por su nombre");
+  });
+
   const ctx = { corpus: "Mirá https://altos.com/cabana-1 y escribime", contactPhone: "5493515550000", lastOutboundText: "Te paso opciones" };
   it("deja pasar un recordatorio limpio", () => {
     expect(guardFollowUpText("¡Hola, Juan! ¿Pudiste ver las opciones?", ctx).text).toBe("¡Hola, Juan! ¿Pudiste ver las opciones?");

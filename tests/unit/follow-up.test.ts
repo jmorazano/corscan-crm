@@ -297,11 +297,46 @@ describe("greetingName", () => {
     ["juan pérez", "Juan"],
     ["MARÍA JOSÉ", "María"],
     ["ana-laura", "Ana-Laura"],
+    ["Eva", "Eva"],
+    ["María de la Fuente", "María"],
+    ["Luz Martínez", "Luz"],
+    ["josé luis", "José"],
   ])("%s → %s", (input, expected) => {
     expect(greetingName(input)).toBe(expected);
   });
 
-  it.each(["🌸🌸", "+54 9 351 555", "Familia Gómez", "Cabañas del Sol", "J", null, ""])("sin nombre: %s", (input) => {
+  it.each([
+    "🌸🌸",
+    "+54 9 351 555",
+    "Familia Gómez",
+    "Cabañas del Sol",
+    "J",
+    null,
+    "",
+    "Un nuevo comienzo",
+    "Un",
+    "Consultorio",
+    "Consultorio Dental Sur",
+    "Clínica del Sol",
+    "Odontología Pérez",
+    "Dra. Gómez",
+    "La Posada",
+    "Mi tienda",
+    "Hola",
+    "Cliente",
+    "Info Ventas",
+    "Complejo Las Lomas",
+    "Reservas Altos",
+    "Yo",
+    "Altos S.R.L.",
+    "Altos S.A.",
+    "Altos SRL",
+    "Altos S. A.",
+    "Altos SA",
+    "Altos A. S.R.L.",
+    "Altos J. S.A.",
+    "Altos S.R.L. J.",
+  ])("sin nombre: %s", (input) => {
     expect(greetingName(input)).toBeNull();
   });
 });
@@ -310,6 +345,11 @@ describe("fallbackText", () => {
   it("usa el nombre o deja «¡Hola!»", () => {
     expect(fallbackText(1, "Juan", "¡Hola, {nombre}! ¿Seguís buscando?")).toBe("¡Hola, Juan! ¿Seguís buscando?");
     expect(fallbackText(1, null, "¡Hola, {nombre}! ¿Seguís buscando?")).toBe("¡Hola! ¿Seguís buscando?");
+  });
+  it("encadenado con un perfil que no es una persona", () => {
+    const tpl = "¡Hola, {nombre}! ¿Seguís buscando?";
+    expect(fallbackText(1, greetingName("Consultorio Dental"), tpl)).toBe("¡Hola! ¿Seguís buscando?");
+    expect(fallbackText(1, greetingName("Un nuevo comienzo"), tpl)).toBe("¡Hola! ¿Seguís buscando?");
   });
   it("sin texto propio usa el del CRM", () => {
     expect(fallbackText(2, null, null)).toMatch(/^¡Hola! Te dejo por acá el contacto/);

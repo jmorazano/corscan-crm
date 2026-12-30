@@ -96,8 +96,11 @@ respuesta» y el cliente se calla, arranca un ciclo nuevo.
 ## Textos
 
 - Por defecto, los dos textos del documento, con el primer nombre del perfil
-  si parece un nombre de persona (si no, «¡Hola!»). El nombre que cargó el
-  equipo tiene prioridad (021).
+  si parece un nombre de persona (si no, «¡Hola!»). No es un nombre cuando el
+  perfil empieza con un artículo, preposición, pronombre o palabra genérica
+  («Un…», «La…», «Hola»), cuando alguna palabra nombra un negocio o profesión
+  («Consultorio», «Clínica», «Inmobiliaria»…) o cuando la primera palabra tiene
+  menos de 3 letras. El nombre que cargó el equipo tiene prioridad (021).
 - El texto lo escribe Giuliana según la charla; el fijo es solo respaldo
   (ver Decisiones): el seguimiento 1 fijo («decime para qué fechas estás
   mirando») no encaja cuando Giuliana ya cotizó.
